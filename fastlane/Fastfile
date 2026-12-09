@@ -1,0 +1,43 @@
+default_platform(:ios)
+
+platform :ios do
+  desc "Build and upload to TestFlight"
+  lane :beta do
+    build_app(
+      scheme: "ScreenTimeApp",
+      export_method: "app-store",
+      output_directory: "./build",
+      output_name: "ScreenTimeApp.ipa"
+    )
+    upload_to_testflight(
+      api_key_path: "./fastlane/api_key.json",
+      skip_waiting_for_build_processing: true
+    )
+  end
+
+  desc "Build Ad Hoc IPA for testing"
+  lane :adhoc do
+    build_app(
+      scheme: "ScreenTimeApp",
+      export_method: "ad-hoc",
+      output_directory: "./build",
+      output_name: "ScreenTimeApp-AdHoc.ipa"
+    )
+  end
+
+  desc "Run tests"
+  lane :test do
+    run_tests(
+      scheme: "ScreenTimeApp",
+      devices: ["iPhone 15"],
+      clean: true
+    )
+  end
+
+  desc "Sync certificates and provisioning profiles"
+  lane :certs do
+    match(type: "development", readonly: true)
+    match(type: "adhoc", readonly: true)
+    match(type: "appstore", readonly: true)
+  end
+end

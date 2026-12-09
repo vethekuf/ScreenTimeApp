@@ -1,0 +1,77 @@
+name: iOS imzasiz IPA uret
+
+# Ne zaman calisir?
+# - Elle: GitHub > Actions > "iOS imzasiz IPA uret" > Run workflow
+# - Otomatik: main dalina her push yaptiginizda
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 40
+
+    steps:
+      - name: Kodu indir
+        uses: actions/checkout@v4
+
+      - name: Xcode surumunu goster
+        run: xcodebuild -version
+
+      - name: XcodeGen kur ve Xcode projesini uret
+        run: |
+          brew install xcodegen
+          xcodegen generate
+          ls -la
+
+      - name: Derle (imzasiz)
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project ScreenTimeApp.xcodeproj \
+            -scheme ScreenTimeApp \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            2>&1 | tee build.log
+
+      - name: .ipa dosyasini olustur
+        run: |
+          APP_PATH=$(find build/Build/Products -maxdepth 2 -name "ScreenTimeApp.app" | head -n 1)
+          echo "Uygulama klasoru: $APP_PATH"
+          test -d "$APP_PATH"
+          rm -rf Payload ScreenTimeApp.ipa
+          mkdir Payload
+          cp -R "$APP_PATH" Payload/
+          zip -qry ScreenTimeApp.ipa Payload
+          ls -lh ScreenTimeApp.ipa
+
+      - name: IPA dosyasini kaydet
+        uses: actions/upload-artifact@v4
+        with:
+          name: ScreenTimeApp-ipa
+          path: ScreenTimeApp.ipa
+          retention-days: 14
+
+      - name: Hata ozeti (basarisiz olursa)
+        if: failure()
+        run: |
+          echo "### Derleme hatalari (ilk 40)" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          grep -E "error:" build.log 2>/dev/null | sort -u | head -n 40 >> "$GITHUB_STEP_SUMMARY" || true
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Tam kayit dosyasini kaydet (basarisiz olursa)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
+          if-no-files-found: ignore
+          retention-days: 7

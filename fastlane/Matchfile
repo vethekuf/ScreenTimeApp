@@ -1,0 +1,4 @@
+git_url("https://github.com/your-org/certificates.git")
+storage_mode("git")
+type("development")
+readonly(true)
