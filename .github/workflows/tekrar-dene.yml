@@ -1,0 +1,30 @@
+name: Makine bulunamazsa yeniden dene
+
+on:
+  workflow_run:
+    workflows: ["iOS imzasiz IPA uret"]
+    types: [completed]
+
+permissions:
+  actions: write
+
+jobs:
+  retry:
+    if: ${{ github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 4 }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Makine bulunamadiysa yeniden baslat
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          RUN_ID=${{ github.event.workflow_run.id }}
+          REPO=${{ github.repository }}
+          STEPS=$(gh api repos/$REPO/actions/runs/$RUN_ID/jobs --jq '.jobs[0].steps | length')
+          echo "Derleme isinin adim sayisi: $STEPS"
+          if [ "$STEPS" = "0" ]; then
+            echo "Makine bulunamamis. 2 dakika sonra yeniden baslatiliyor."
+            sleep 120
+            gh run rerun $RUN_ID --failed --repo $REPO
+          else
+            echo "Derleme basladi ama kodda hata var. Yeniden denenmeyecek."
+          fi
