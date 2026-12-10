@@ -40,7 +40,7 @@ struct ChildProfileEditorView: View {
                                 } label: {
                                     Image(systemName: avatar)
                                         .font(.system(size: 40))
-                                        .foregroundStyle(selectedAvatar == avatar ? .white : .blue)
+                                        .foregroundStyle(selectedAvatar == avatar ? Color.white : Color.blue)
                                         .frame(width: 70, height: 70)
                                         .background(
                                             Circle()
@@ -195,7 +195,7 @@ struct CourseEditorView: View {
                 } else {
                     ForEach(child.courses) { course in
                         NavigationLink {
-                            CourseDetailEditorView(course: course)
+                            CourseDetailEditorView(child: child, course: course)
                         } label: {
                             CourseRowView(course: course)
                         }
@@ -252,7 +252,7 @@ struct CourseDetailEditorView: View {
                     
                     Picker("Gün", selection: $dayOfWeek) {
                         ForEach(1...7, id: \.self) { day in
-                            Text(day < 7 ? ["Pazartesi","Salı","Çarşamba","Perşembe","Cuma","Cumartesi","Pazar"][day-1] : "Pazar")
+                            Text(dayNames[day - 1])
                                 .tag(day)
                         }
                     }

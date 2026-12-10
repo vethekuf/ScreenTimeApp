@@ -54,7 +54,8 @@ struct DestructiveButtonStyle: ButtonStyle {
     }
 }
 
-struct PlainButtonStyle: ButtonStyle {
+// Not: SwiftUI'nin kendi PlainButtonStyle'ı ile çakışmaması için adı değiştirildi.
+struct ScalePlainButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .scaleEffect(configuration.isPressed ? 0.96 : 1.0)
@@ -91,15 +92,21 @@ extension ButtonStyle where Self == SecondaryButtonStyle {
     static func secondary(color: Color = .blue) -> SecondaryButtonStyle {
         SecondaryButtonStyle(color: color)
     }
-    
+}
+
+extension ButtonStyle where Self == DestructiveButtonStyle {
     static var destructive: DestructiveButtonStyle {
         DestructiveButtonStyle()
     }
-    
-    static var plain: PlainButtonStyle {
-        PlainButtonStyle()
+}
+
+extension ButtonStyle where Self == ScalePlainButtonStyle {
+    static var scalePlain: ScalePlainButtonStyle {
+        ScalePlainButtonStyle()
     }
-    
+}
+
+extension ButtonStyle where Self == IconButtonStyle {
     static func icon(color: Color = .blue, size: CGFloat = 44) -> IconButtonStyle {
         IconButtonStyle(color: color, size: size)
     }

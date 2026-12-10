@@ -183,8 +183,7 @@ class ContentAnalysisService {
     // MARK: - Content Flag Detection
     func detectFlags(from text: String, category: ContentCategory) -> [ContentRating.ContentFlag] {
         var flags: [ContentRating.ContentFlag] = []
-        let lower = text.lowercased()
-        
+
         // Category-based default flags
         if category == .freeYouTube {
             flags.append(.addictiveDesign)
@@ -212,14 +211,7 @@ class ContentAnalysisService {
                 }
             }
         }
-        
-        // Category-specific flags
-        if durationMinutes > 30 && (category == .freeYouTube || category == .controlledYouTubeKids) {
-            if !flags.contains(.addictiveDesign) {
-                // Only add if auto-play likely
-            }
-        }
-        
+
         return flags
     }
     
@@ -326,9 +318,10 @@ class ContentAnalysisService {
     
     // MARK: - Private Methods
     private func fetchCachedRating(title: String, category: ContentCategory) async -> ContentRatingData? {
+        let categoryRaw = category.rawValue
         let descriptor = FetchDescriptor<ContentRatingData>(
             predicate: #Predicate { rating in
-                rating.contentFlags.contains(title) && rating.developmentalAppropriateness.contains(category.rawValue)
+                rating.contentFlags.contains(title) && rating.developmentalAppropriateness.contains(categoryRaw)
             }
         )
         return try? modelContext.fetch(descriptor).first

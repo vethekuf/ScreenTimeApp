@@ -360,7 +360,7 @@ struct DailyTipDatabase {
         ]
         
         for (index, (title, message)) in contexts.enumerated() {
-            allTips.append(DailyTip(
+            tips.append(DailyTip(
                 message: message,
                 category: .general,
                 targetAgeRange: "4-6 yaş",
@@ -374,7 +374,7 @@ struct DailyTipDatabase {
         let contentCategories = ContentCategory.allCases
         for category in contentCategories {
             if category != .other {
-                allTips.append(DailyTip(
+                tips.append(DailyTip(
                     message: "\(category.rawValue) için: Süre \(category == .educationalApps ? "10 dk" : "15-20 dk"), Co-viewing \(category.requiresCoViewing ? "ZORUNLU" : "Önerilir"), Uyku öncesi \(category == .freeYouTube ? "YASAK" : "1.5 saat öncesi bitir").",
                     category: .content,
                     targetAgeRange: "4-6 yaş",
@@ -388,7 +388,7 @@ struct DailyTipDatabase {
         // Age-specific tips
         let ages = [4, 5]
         for age in ages {
-            allTips.append(DailyTip(
+            tips.append(DailyTip(
                 message: "\(age) yaş için: Dikkat süresi ~\(age == 4 ? 10 : 15) dk. Ekran \(age == 4 ? "25 dk (15+10)" : "30 dk (15+15)"). Uygulama: \(age == 4 ? "Yazı 5+10 dk kâğıt" : "MentalUP 10dk + Tahta satranç 15dk"). Uyku: \(age == 4 ? "20:30" : "21:00").",
                 category: .development,
                 targetAgeRange: "\(age) yaş",
@@ -398,7 +398,7 @@ struct DailyTipDatabase {
             ))
         }
         
-        return []
+        return tips
     }
 }
 

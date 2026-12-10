@@ -19,7 +19,9 @@ class NotificationManager: ObservableObject {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { granted, error in
             if granted {
                 print("Notification permission granted")
-                self.setupNotificationCategories()
+                Task { @MainActor in
+                    self.setupNotificationCategories()
+                }
             } else if let error = error {
                 print("Notification permission error: \(error)")
             }
@@ -252,12 +254,13 @@ class NotificationManager: ObservableObject {
     private func buildSiblingReminderBody(for child: ChildProfile) -> String {
         var body = "Profil değiştirme ritüelini unutmayın: 'Profil kilidi aç → Seç → Başla → Bitir → Kilitle → Sıra kardeşte'"
         
-        if child.hasSibling {
-            body += "\n\n\(child.siblingName ?? "Kardeşin") de bekliyor."
+        if let sibling = siblings(of: child).first {
+            body += "\n\n\(sibling.name) de bekliyor."
         }
-        
+
         // Add course info if available
-        if let courses = child.scheduledCourses, !courses.isEmpty {
+        let courses = child.courses
+        if !courses.isEmpty {
             let nextCourse = courses
                 .filter { $0.endTime > Date() }
                 .sorted { $0.startTime < $1.startTime }
@@ -287,7 +290,8 @@ class NotificationManager: ObservableObject {
         ]
         
         // If child has scheduled courses, use those to determine conflict windows
-        if let courses = child.scheduledCourses, !courses.isEmpty {
+        let courses = child.courses
+        if !courses.isEmpty {
             let calendar = Calendar.current
             let now = Date()
             
@@ -337,9 +341,18 @@ class NotificationManager: ObservableObject {
     
     /// Schedule sibling conflict alerts for all children with siblings
     func scheduleAllSiblingConflictAlerts(children: [ChildProfile]) {
-        for child in children where child.hasSibling {
+        // Kardeş hatırlatması yalnızca birden fazla çocuk varsa anlamlıdır
+        guard children.count > 1 else { return }
+        for child in children {
             scheduleSiblingConflictAlert(for: child)
         }
+    }
+
+    /// Aynı ailedeki diğer çocuk profilleri (kardeşler)
+    private func siblings(of child: ChildProfile) -> [ChildProfile] {
+        guard let context = modelContext else { return [] }
+        let all = (try? context.fetch(FetchDescriptor<ChildProfile>())) ?? []
+        return all.filter { $0.id != child.id }
     }
     
     /// Handle notification action responses

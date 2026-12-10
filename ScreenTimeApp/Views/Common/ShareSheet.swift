@@ -35,8 +35,8 @@ struct ExportHelper {
         for report in reports {
             let row = [
                 report.reportType.rawValue,
-                report.periodStart.formatted(date: .short, time: .omitted),
-                report.periodEnd.formatted(date: .short, time: .omitted),
+                report.periodStart.formatted(date: .numeric, time: .omitted),
+                report.periodEnd.formatted(date: .numeric, time: .omitted),
                 "\(report.totalScreenTimeMinutes)",
                 String(format: "%.1f", report.averageDailyMinutes),
                 String(format: "%.1f", report.averageSessionDuration),
@@ -69,7 +69,7 @@ struct ExportHelper {
         
         for session in sessions {
             let row = [
-                session.startTime.formatted(date: .short, time: .omitted),
+                session.startTime.formatted(date: .numeric, time: .omitted),
                 session.startTime.formatted(date: .omitted, time: .shortened),
                 session.endTime.formatted(date: .omitted, time: .shortened),
                 "\(session.durationMinutes)",

@@ -94,46 +94,46 @@ struct ChildrenSettingsView: View {
                 Section {
                     Toggle("Bildirimler", isOn: Binding(
                         get: { appSettingsData.notificationsEnabled },
-                        set: { _ in updateSettings { $0.notificationsEnabled = $1 } }
+                        set: { newValue in updateSettings { $0.notificationsEnabled = newValue } }
                     ))
                     
                     Toggle("Otomatik Analiz", isOn: Binding(
                         get: { appSettingsData.autoAnalysisEnabled },
-                        set: { _ in updateSettings { $0.autoAnalysisEnabled = $1 } }
+                        set: { newValue in updateSettings { $0.autoAnalysisEnabled = newValue } }
                     ))
                     
                     Toggle("Birlikte İzleme Hatırlatmaları", isOn: Binding(
                         get: { appSettingsData.coViewingReminders },
-                        set: { _ in updateSettings { $0.coViewingReminders = $1 } }
+                        set: { newValue in updateSettings { $0.coViewingReminders = newValue } }
                     ))
                     
                     Toggle("Uyku Uyarıları", isOn: Binding(
                         get: { appSettingsData.bedtimeWarnings },
-                        set: { _ in updateSettings { $0.bedtimeWarnings = $1 } }
+                        set: { newValue in updateSettings { $0.bedtimeWarnings = newValue } }
                     ))
                     
                     Toggle("Araçsal Kullanım Uyarıları", isOn: Binding(
                         get: { appSettingsData.instrumentalUseWarnings },
-                        set: { _ in updateSettings { $0.instrumentalUseWarnings = $1 } }
+                        set: { newValue in updateSettings { $0.instrumentalUseWarnings = newValue } }
                     ))
                     
                     Toggle("Kardeş Çatışma Uyarıları", isOn: Binding(
                         get: { appSettingsData.siblingConflictAlerts },
-                        set: { _ in updateSettings { $0.siblingConflictAlerts = $1 } }
+                        set: { newValue in updateSettings { $0.siblingConflictAlerts = newValue } }
                     ))
                     
                     Picker("Tema", selection: Binding(
                         get: { appSettingsData.themeMode },
-                        set: { _ in updateSettings { $0.themeMode = $1 } }
+                        set: { newValue in updateSettings { $0.themeMode = newValue } }
                     )) {
                         Text("Sistem").tag("system")
                         Text("Açık").tag("light")
                         Text("Koyu").tag("dark")
-                    })
+                    }
                     
                     Picker("Dil", selection: Binding(
                         get: { appSettingsData.language },
-                        set: { _ in updateSettings { $0.language = $1 } }
+                        set: { newValue in updateSettings { $0.language = newValue } }
                     )) {
                         Text("Türkçe").tag("tr")
                         Text("English").tag("en")
@@ -190,8 +190,17 @@ struct ChildrenSettingsView: View {
         }
     }
     
-    private func updateSettings(_ update: (inout AppSettings) -> Void) {
-        // Settings would be updated here
+    private func updateSettings(_ update: (AppSettings) -> Void) {
+        let target: AppSettings
+        if let existing = settings.first {
+            target = existing
+        } else {
+            target = AppSettings()
+            modelContext.insert(target)
+        }
+        update(target)
+        target.updatedAt = Date()
+        try? modelContext.save()
     }
     
     private func deleteChildren(at offsets: IndexSet) {
@@ -214,11 +223,10 @@ struct ChildDetailView: View {
     @Query private var sessions: [ScreenSession]
     
     private var recentSessions: [ScreenSession] {
-        let calendar = Calendar.current
-        let weekAgo = Calendar.current.date(byAdding: .day, value: -7, to: Date())!
-        return sessions.filter { $0.childId == child.id && $0.startTime >= Date().addingTimeInterval(-7*24*3600) }
-            .sorted { $0.startTime > $1.startTime }
-            .prefix(10)
+        let weekAgo = Date().addingTimeInterval(-7 * 24 * 3600)
+        let filtered = sessions.filter { $0.childId == child.id && $0.startTime >= weekAgo }
+        let sorted = filtered.sorted { $0.startTime > $1.startTime }
+        return Array(sorted.prefix(10))
     }
     
     var body: some View {

@@ -73,7 +73,8 @@ struct ModularDataEntryView: View {
                 loadContentSuggestions()
             }
         }
-    
+    }
+
     // MARK: - Child Selection
     private var childSelectionSection: some View {
         Section {
@@ -159,7 +160,8 @@ struct ModularDataEntryView: View {
                     .font(.caption)
             }
         }
-    
+    }
+
     private var durationColor: Color {
         let minutes = Int(endTime.timeIntervalSince(startTime) / 60)
         if minutes <= 30 { return .green }
@@ -239,18 +241,15 @@ struct ModularDataEntryView: View {
                     .foregroundStyle(.red)
             }
         }
-    
-    private func riskColor(for category: ContentCategory = ContentCategory.tvCartoons) -> Color {
-        switch category.riskLevel {
+    }
+
+    private var riskColor: Color {
+        switch selectedCategory.riskLevel {
         case .high: return .red
         case .medium: return .orange
         case .low: return .green
         case .unknown: return .gray
         }
-    }
-    
-    private var riskColor: Color {
-        riskColor(for: selectedCategory)
     }
     
     // MARK: - Device Selection Module
@@ -282,7 +281,7 @@ struct ModularDataEntryView: View {
                             .padding(.vertical, 8)
                         }
                         .buttonStyle(.bordered)
-                        .foregroundStyle(selectedDevice == device ? .white : .primary)
+                        .foregroundStyle(selectedDevice == device ? Color.white : Color.primary)
                         .background(selectedDevice == device ? Color.accentColor : Color.clear)
                     }
                 }
@@ -328,7 +327,8 @@ struct ModularDataEntryView: View {
         } header: {
             Label("Bağlam", systemImage: "questionmark.circle.fill")
         }
-    
+    }
+
     private var contextRiskIcon: String {
         switch selectedContext.riskLevel {
         case .high: return "exclamationmark.triangle.fill"

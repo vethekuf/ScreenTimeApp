@@ -223,7 +223,7 @@ class ReportGenerator {
             output += "\n## 💡 Öneriler\n"
             for rec in report.recommendations.prefix(5) {
                 let priorityEmoji = rec.priority == .critical ? "🔴" : rec.priority == .high ? "🟠" : rec.priority == .medium ? "🟡" : "🟢"
-                output += "- \(emoji) **\(rec.title)** (\(rec.priority.rawValue)): \(rec.description)\n"
+                output += "- \(priorityEmoji) **\(rec.title)** (\(rec.priority.rawValue)): \(rec.description)\n"
                 for action in rec.actionItems {
                     output += "  - \(action)\n"
                 }

@@ -64,10 +64,6 @@ struct ReportDetailView: View {
             }
         }
     }
-    
-    private var reportGenerator: ReportGenerator {
-        ReportGenerator(modelContext: modelContext)
-    }
 }
 
 // MARK: - Report Header
@@ -523,8 +519,8 @@ struct InsightRowView: View {
                 .font(.subheadline)
                 .foregroundStyle(.blue)
             
-            if let citation = insight.citation {
-                Text("📚 \(citation)")
+            if !insight.citation.isEmpty {
+                Text("📚 \(insight.citation)")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

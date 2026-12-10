@@ -55,7 +55,7 @@ extension Color {
             (a, r, g, b) = (255, 0, 0, 0)
         }
         self.init(
-            .srgb,
+            .sRGB,
             red: Double(r) / 255,
             green: Double(g) / 255,
             blue: Double(b) / 255,
@@ -162,42 +162,10 @@ extension View {
             self
         }
     }
-    
-    func onTapGesture(count: Int = 1, perform action: @escaping () -> Void) -> some View {
-        self.onTapGesture(count: count, perform: action)
-    }
 }
 
-// MARK: - Color Extensions for Categories
-extension ContentCategory {
-    var color: Color {
-        Color(hex: colorHex)
-    }
-}
-
-// MARK: - DeviceType Extensions
-extension DeviceType {
-    var color: Color {
-        switch self {
-        case .iPhone: return .blue
-        case .iPad: return .purple
-        case .tv: return .green
-        case .other: return .gray
-        }
-    }
-}
-
-// MARK: - RiskLevel Extensions
-extension RiskLevel {
-    var color: Color {
-        switch self {
-        case .low: return .green
-        case .medium: return .orange
-        case .high: return .red
-        case .unknown: return .gray
-        }
-    }
-}
+// Not: ContentCategory, DeviceType ve RiskLevel için `color` özellikleri
+// Models/ContentType.swift içinde tanımlı (burada tekrar tanımlanınca derleme hatası veriyordu).
 
 // MARK: - Notification Names
 extension Notification.Name {
@@ -330,7 +298,7 @@ extension ScreenSession {
                 endTime: calendar.date(byAdding: .hour, value: -1, to: now)!,
                 contentCategory: .tvCartoons,
                 specificContent: "Niloya - Bölüm 15",
-                deviceType: .tablet,
+                deviceType: .iPad,
                 context: .regularRoutine,
                 coViewing: true,
                 parentNotes: "Akşam rutini",
@@ -341,7 +309,7 @@ extension ScreenSession {
                 endTime: calendar.date(byAdding: .day, value: -1, to: now)!.addingTimeInterval(20 * 60),
                 contentCategory: .educationalApps,
                 specificContent: "MentalUP - Dikkat Oyunu",
-                deviceType: .tablet,
+                deviceType: .iPad,
                 context: .regularRoutine,
                 coViewing: false,
                 parentNotes: "",
