@@ -3,7 +3,11 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleDevelopmentRegion</key>
-    <string>$(DEVELOPMENT_LANGUAGE)</string>
+    <string>tr</string>
+    <key>CFBundleLocalizations</key>
+    <array>
+        <string>tr</string>
+    </array>
     <key>CFBundleDisplayName</key>
     <string>ScreenTime Analiz</string>
     <key>CFBundleExecutable</key>
@@ -33,12 +37,6 @@
         <string>UIInterfaceOrientationPortrait</string>
         <string>UIInterfaceOrientationPortraitUpsideDown</string>
     </array>
-    <key>NSUserTrackingUsageDescription</key>
-    <string>Bu uygulama ekran kullanım verilerinizi analiz etmek için cihaz verilerine erişim gerektirir.</string>
-    <key>NSHealthShareUsageDescription</key>
-    <string>Uyku verileri ile ekran kullanımı korelasyonu için HealthKit verilerine erişim isteniyor.</string>
-    <key>NSHealthUpdateUsageDescription</key>
-    <string>Uyku verileri ile ekran kullanımı korelasyonu için HealthKit verilerine erişim isteniyor.</string>
     <key>UIBackgroundModes</key>
     <array>
         <string>processing</string>

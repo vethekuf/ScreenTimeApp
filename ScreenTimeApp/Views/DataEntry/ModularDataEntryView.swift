@@ -1,92 +1,92 @@
 import SwiftUI
 import SwiftData
 
+/// İzleme kaydı ekleme ekranı.
+/// Sekme içinde (NavigationStack ile sarılı) veya sayfa (sheet) olarak açılabilir.
 struct ModularDataEntryView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     @Query private var children: [ChildProfile]
-    
+    @Query(sort: \QuickTemplateModel.sortOrder) private var templates: [QuickTemplateModel]
+    @Query(sort: \ScreenSession.startTime, order: .reverse) private var pastSessions: [ScreenSession]
+
+    /// Sayfa olarak açıldıysa "İptal" düğmesi gösterilir ve kayıttan sonra kapanır.
+    var isPresentedAsSheet: Bool = false
+    var onFinished: (() -> Void)? = nil
+
     @State private var selectedChild: ChildProfile?
     @State private var startTime = Date().addingTimeInterval(-30 * 60)
     @State private var endTime = Date()
     @State private var selectedCategory: ContentCategory = .tvCartoons
     @State private var specificContent = ""
-    @State private var selectedDevice: DeviceType = .iPhone
+    @State private var selectedDevice: DeviceType = .tv
     @State private var selectedContext: SessionContext = .regularRoutine
     @State private var coViewing = false
     @State private var parentNotes = ""
-    @State private var showContentSearch = false
-    @State private var contentSuggestions: [ContentSuggestion] = []
-    @State private var showQuickTemplates = false
-    @State private var isAnalyzing = false
-    @State private var analysisResult: ContentRatingData?
-    @State private var showAnalysis = false
-    
+    @State private var isSaving = false
+    @State private var showAddChild = false
+    @State private var showSavedAlert = false
+    @State private var appliedTemplateName: String?
+
     private var contentAnalysisService: ContentAnalysisService {
         ContentAnalysisService(modelContext: modelContext)
     }
-    
+
+    private var durationMinutes: Int {
+        max(0, Int(endTime.timeIntervalSince(startTime) / 60))
+    }
+
     var body: some View {
-        NavigationStack {
-            Form {
-                // Child Selection
-                childSelectionSection
-                
-                // Time Selection Module
-                timeSelectionSection
-                
-                // Content Selection Module
-                contentSelectionSection
-                
-                // Device Selection Module
-                deviceSelectionSection
-                
-                // Context Selection Module
-                contextSelectionSection
-                
-                // Co-viewing Toggle
-                coViewingSection
-                
-                // Notes
-                notesSection
-                
-                // Quick Templates
-                quickTemplatesSection
-                
-                // Analysis Preview
-                if let analysis = analysisResult {
-                    analysisPreviewSection(analysis)
-                }
-                
-                // Save Button
-                saveButtonSection
-            }
-            .navigationTitle("İzleme Ekle")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
+        Form {
+            childSelectionSection
+            if !templates.isEmpty { quickTemplatesSection }
+            timeSelectionSection
+            contentSelectionSection
+            deviceSelectionSection
+            contextSelectionSection
+            coViewingSection
+            notesSection
+            saveButtonSection
+        }
+        .navigationTitle("İzleme Ekle")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if isPresentedAsSheet {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("İptal") { dismiss() }
+                    Button("İptal") { close() }
                 }
             }
-            .onAppear {
-                selectedChild = children.first
-                loadContentSuggestions()
-            }
+        }
+        .onAppear {
+            if selectedChild == nil { selectedChild = children.first }
+        }
+        .onChange(of: children.count) { _, _ in
+            if selectedChild == nil { selectedChild = children.first }
+        }
+        .sheet(isPresented: $showAddChild) {
+            ChildProfileEditorView()
+        }
+        .alert("Kaydedildi", isPresented: $showSavedAlert) {
+            Button("Tamam", role: .cancel) {}
+        } message: {
+            Text("İzleme kaydı eklendi. Ana sayfada ve raporlarda görebilirsiniz.")
         }
     }
 
-    // MARK: - Child Selection
+    // MARK: - Çocuk
     private var childSelectionSection: some View {
         Section {
             if children.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Henüz çocuk profili yok")
                         .font(.headline)
-                    Text("Önce 'Çocuk Profilleri' sayfasından çocuk ekleyin.")
+                    Text("Kayıt eklemek için önce bir çocuk profili oluşturun.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                    NavigationLink("Çocuk Ekle") {
-                        ChildProfileEditorView()
+                    Button {
+                        showAddChild = true
+                    } label: {
+                        Label("Çocuk Ekle", systemImage: "person.badge.plus")
                     }
                     .buttonStyle(.borderedProminent)
                 }
@@ -101,44 +101,86 @@ struct ModularDataEntryView: View {
                 .pickerStyle(.menu)
             }
         } header: {
-            Label("Çocuk Seçimi", systemImage: "person.2.fill")
+            Label("Çocuk", systemImage: "person.2.fill")
         }
     }
-    
-    // MARK: - Time Selection Module
+
+    // MARK: - Hızlı şablonlar
+    private var quickTemplatesSection: some View {
+        Section {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    ForEach(templates) { template in
+                        Button {
+                            applyTemplate(template)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack(spacing: 6) {
+                                    Image(systemName: template.icon)
+                                    Text(template.name)
+                                        .font(.subheadline.weight(.semibold))
+                                        .lineLimit(1)
+                                }
+                                Text(template.summary)
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                            .padding(10)
+                            .frame(width: 190, alignment: .leading)
+                            .background(
+                                RoundedRectangle(cornerRadius: 12)
+                                    .fill(appliedTemplateName == template.name ? Color.blue.opacity(0.15) : Color(.secondarySystemBackground))
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12)
+                                    .stroke(appliedTemplateName == template.name ? Color.blue : Color.clear, lineWidth: 1.5)
+                            )
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+            NavigationLink {
+                QuickTemplatesSettingsView()
+            } label: {
+                Label("Şablonları düzenle", systemImage: "slider.horizontal.3")
+                    .font(.subheadline)
+            }
+        } header: {
+            Label("Hızlı Şablonlar", systemImage: "bolt.fill")
+        } footer: {
+            Text("Bir şablona dokunun; alanlar otomatik dolar, isterseniz değiştirip kaydedin.")
+        }
+    }
+
+    // MARK: - Zaman
     private var timeSelectionSection: some View {
         Section {
-            DatePicker(
-                "Başlangıç",
-                selection: $startTime,
-                displayedComponents: [.date, .hourAndMinute]
-            )
-            .onChange(of: startTime) { _, newValue in
-                if newValue > endTime {
-                    endTime = newValue.addingTimeInterval(30 * 60)
+            DatePicker("Başlangıç", selection: $startTime, displayedComponents: [.date, .hourAndMinute])
+                .onChange(of: startTime) { _, newValue in
+                    if newValue >= endTime {
+                        endTime = newValue.addingTimeInterval(30 * 60)
+                    }
                 }
-            }
-            
-            DatePicker(
-                "Bitiş",
-                selection: $endTime,
-                displayedComponents: [.date, .hourAndMinute]
-            )
-            .onChange(of: endTime) { _, newValue in
-                if newValue < startTime {
-                    startTime = newValue.addingTimeInterval(-30 * 60)
+
+            DatePicker("Bitiş", selection: $endTime, displayedComponents: [.date, .hourAndMinute])
+                .onChange(of: endTime) { _, newValue in
+                    if newValue <= startTime {
+                        startTime = newValue.addingTimeInterval(-30 * 60)
+                    }
                 }
-            }
-            
+
             HStack {
                 Label("Süre", systemImage: "clock.fill")
                 Spacer()
-                Text("\(Int(endTime.timeIntervalSince(startTime) / 60)) dk")
+                Text("\(durationMinutes) dk")
                     .fontWeight(.semibold)
                     .foregroundStyle(durationColor)
             }
-            
-            // Quick time buttons
+
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach([10, 15, 20, 30, 45, 60], id: \.self) { minutes in
@@ -152,78 +194,43 @@ struct ModularDataEntryView: View {
                 .padding(.vertical, 4)
             }
         } header: {
-            Label("Zaman Dilimi", systemImage: "clock.arrow.circlepath")
+            Label("Zaman", systemImage: "clock.arrow.circlepath")
         } footer: {
-            if endTime < startTime {
-                Text("Bitiş saati başlangıçtan önce olamaz")
-                    .foregroundStyle(.red)
-                    .font(.caption)
-            }
+            Text("Hızlı süre düğmeleri bitiş saatini başlangıca göre ayarlar.")
         }
     }
 
     private var durationColor: Color {
-        let minutes = Int(endTime.timeIntervalSince(startTime) / 60)
-        if minutes <= 30 { return .green }
-        else if minutes <= 45 { return .orange }
+        if durationMinutes <= 30 { return .green }
+        else if durationMinutes <= 60 { return .orange }
         else { return .red }
     }
-    
-    // MARK: - Content Selection Module
+
+    // MARK: - İçerik
     private var contentSelectionSection: some View {
         Section {
-            // Category Picker
-            Picker("İçerik Türü", selection: $selectedCategory) {
-                ForEach(ContentCategory.allCases) { category in
-                    Label(category.rawValue, systemImage: category.icon)
-                        .tag(category)
-                }
-            }
-            .pickerStyle(.menu)
-            
-            // Specific Content with Search
-            HStack {
-                TextField("İçerik adı (ör: Niloya - Bölüm 5)", text: $specificContent)
-                    .onChange(of: specificContent) { _, newValue in
-                        if newValue.count >= 2 {
-                            searchContent(query: newValue)
-                        }
-                    }
-                
-                if !specificContent.isEmpty {
-                    Button {
-                        showContentSearch = true
-                    } label: {
-                        Image(systemName: "magnifyingglass")
-                    }
-                }
-            }
-            
-            // Suggestions
-            if !contentSuggestions.isEmpty {
+            CategoryGrid(selection: $selectedCategory)
+
+            TextField("İçerik adı (ör. Niloya, 5. bölüm)", text: $specificContent)
+
+            if !suggestions.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
-                        ForEach(contentSuggestions) { suggestion in
-                            Button(suggestion.title) {
-                                specificContent = suggestion.title
-                                if let cat = suggestion.category {
-                                    selectedCategory = cat
-                                }
-                                contentSuggestions = []
+                        ForEach(suggestions, id: \.self) { title in
+                            Button(title) {
+                                specificContent = title
                             }
                             .buttonStyle(.bordered)
                             .font(.caption)
                         }
                     }
-                    .padding(.vertical, 4)
+                    .padding(.vertical, 2)
                 }
             }
-            
-            // Risk Indicator
-            HStack {
-                Image(systemName: selectedCategory.riskLevel == .high ? "exclamationmark.triangle.fill" : 
-                        selectedCategory.riskLevel == .medium ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
-                Text(selectedCategory.riskLevel.rawValue + " Risk")
+
+            HStack(spacing: 6) {
+                Image(systemName: riskIcon(selectedCategory.riskLevel))
+                Text("Risk düzeyi: \(selectedCategory.riskLevel.rawValue)")
                     .font(.caption)
                 Spacer()
                 if selectedCategory.requiresCoViewing {
@@ -232,159 +239,113 @@ struct ModularDataEntryView: View {
                         .foregroundStyle(.blue)
                 }
             }
-            .foregroundStyle(riskColor)
+            .foregroundStyle(selectedCategory.riskLevel.color)
         } header: {
-            Label("İçerik Seçimi", systemImage: "film.fill")
+            Label("İçerik", systemImage: "film.fill")
         } footer: {
             if selectedCategory == .freeYouTube {
-                Text("⚠️ Serbest YouTube 4-5 yaş için önerilmez. YouTube Kids 'Onaylanan İçerik' modunu kullanın.")
+                Text("Okul öncesi çocuklar için denetimsiz video platformları önerilmez. YouTube Kids'te “Yalnızca onaylı içerik” modunu kullanabilirsiniz.")
                     .foregroundStyle(.red)
             }
         }
     }
 
-    private var riskColor: Color {
-        switch selectedCategory.riskLevel {
-        case .high: return .red
-        case .medium: return .orange
-        case .low: return .green
-        case .unknown: return .gray
+    /// Önceki kayıtlardan ve sık izlenen içeriklerden öneriler
+    private var suggestions: [String] {
+        let defaults = ["Niloya", "Pepee", "Rafadan Tayfa", "Kukuli", "Ege ile Gaga", "Bluey", "Sesli hikâye"]
+        var seen = Set<String>()
+        var recent: [String] = []
+        for session in pastSessions where session.contentCategory == selectedCategory {
+            let title = session.specificContent.trimmingCharacters(in: .whitespaces)
+            if !title.isEmpty, seen.insert(title.lowercased()).inserted {
+                recent.append(title)
+            }
+            if recent.count >= 6 { break }
         }
+        let pool = recent + defaults.filter { !seen.contains($0.lowercased()) }
+        let query = specificContent.trimmingCharacters(in: .whitespaces).lowercased()
+        if query.isEmpty { return Array(pool.prefix(6)) }
+        return Array(pool.filter { $0.lowercased().contains(query) && $0.lowercased() != query }.prefix(6))
     }
-    
-    // MARK: - Device Selection Module
+
+    // MARK: - Cihaz
     private var deviceSelectionSection: some View {
         Section {
-            Picker("Cihaz", selection: $selectedDevice) {
-                ForEach(DeviceType.allCases) { device in
-                    Label(device.rawValue, systemImage: device.icon)
-                        .tag(device)
-                }
-            }
-            .pickerStyle(.segmented)
-            
-            // Quick device buttons
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(DeviceType.allCases) { device in
-                        Button {
-                            selectedDevice = device
-                        } label: {
-                            VStack(spacing: 4) {
-                                Image(systemName: device.icon)
-                                    .font(.title2)
-                                Text(device.rawValue)
-                                    .font(.caption2)
-                                    .lineLimit(1)
-                            }
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
-                        }
-                        .buttonStyle(.bordered)
-                        .foregroundStyle(selectedDevice == device ? Color.white : Color.primary)
-                        .background(selectedDevice == device ? Color.accentColor : Color.clear)
-                    }
-                }
-                .padding(.vertical, 4)
-            }
+            DeviceChips(selection: $selectedDevice)
         } header: {
-            Label("Cihaz", systemImage: "iphone.gen3.radiowaves.left.and.right")
+            Label("Cihaz", systemImage: "rectangle.on.rectangle")
         }
     }
-    
-    // MARK: - Context Selection Module
+
+    // MARK: - Bağlam
     private var contextSelectionSection: some View {
         Section {
-            Picker("Bağlam/Neden", selection: $selectedContext) {
-                ForEach(SessionContext.allCases) { context in
-                    Text(context.rawValue)
+            Picker(selection: $selectedContext) {
+                ForEach(SessionContext.allCases, id: \.self) { context in
+                    Label(context.displayName, systemImage: context.icon)
                         .tag(context)
                 }
+            } label: {
+                Text("Ekran neden verildi?")
             }
-            .pickerStyle(.menu)
-            
-            // Context risk indicator
-            HStack {
-                Image(systemName: contextRiskIcon)
-                Text("Risk: \(selectedContext.riskLevel.rawValue)")
+            .pickerStyle(.navigationLink)
+
+            HStack(spacing: 6) {
+                Image(systemName: riskIcon(selectedContext.riskLevel))
+                Text("Risk düzeyi: \(selectedContext.riskLevel.rawValue)")
                     .font(.caption)
                 Spacer()
                 if selectedContext.isInstrumentalUse {
-                    Label("Araçsal Kullanım", systemImage: "wrench.and.screwdriver.fill")
+                    Label("Ebeveyn meşgulken", systemImage: "hourglass")
                         .font(.caption)
                         .foregroundStyle(.orange)
                 }
             }
-            .foregroundStyle(contextRiskColor)
-            
-            // Context-specific guidance
-            if selectedContext.riskLevel == .high {
+            .foregroundStyle(selectedContext.riskLevel.color)
+
+            if !contextGuidance.isEmpty {
                 Text(contextGuidance)
                     .font(.caption)
-                    .foregroundStyle(.orange)
-                    .padding(.top, 4)
+                    .foregroundStyle(.secondary)
+                    .padding(.top, 2)
             }
         } header: {
-            Label("Bağlam", systemImage: "questionmark.circle.fill")
+            Label("Durum", systemImage: "questionmark.circle.fill")
         }
     }
 
-    private var contextRiskIcon: String {
-        switch selectedContext.riskLevel {
-        case .high: return "exclamationmark.triangle.fill"
-        case .medium: return "exclamationmark.circle.fill"
-        case .low: return "checkmark.circle.fill"
-        case .unknown: return "questionmark.circle.fill"
-        }
-    }
-    
-    private var contextRiskColor: Color {
-        switch selectedContext.riskLevel {
-        case .high: return .red
-        case .medium: return .orange
-        case .low: return .green
-        case .unknown: return .gray
-        }
-    }
-    
     private var contextGuidance: String {
         switch selectedContext {
         case .childSick:
-            return "💡 Hasta günde planlı esneklik: 20-30 dk bloklar, 19:00 son ekran, ertesi gün normal rutine dön."
+            return "Hastalık günlerinde esneklik normaldir. Kısa bloklar, sakin içerik ve yatmadan en az 1 saat önce ekransız zaman önerilir."
         case .childTired:
-            return "💡 Yorgun çocukta ekran yerine fizyolojik sıfırlama (su, ağır iş, nefes) → sesli kitap/oyun tercih edin."
+            return "Yorgun çocukta hızlı tempolu içerik huzursuzluğu artırabilir. Sakin müzik, sesli hikâye veya kucakta kitap daha uygun olabilir."
         case .tantrum:
-            return "⚠️ Öfke nöbeti sırasında ekran vermek 'dijital emzik' riski yaratır. Sınır koyun, seçenek sunun."
+            return "Öfke anında ekranla sakinleştirmek, çocuğun kendi duygusunu düzenlemeyi öğrenmesini zorlaştırabilir (Radesky ve ark., 2023). Önce birlikte sakinleşmeyi deneyin."
         case .parentBusyCooking, .parentBusyCleaning, .parentBreak, .parentShower:
-            return "💡 'Şimdi yemek yapıyorum, tablet 20 dk sende. Bitince birlikte masayı kurarız.' scripti kullanın."
+            return "Başlamadan sınırı söyleyin: “Ben yemeği hazırlarken 20 dakika izleyebilirsin, sonra birlikte masayı kuracağız.”"
         default:
             return ""
         }
     }
-    
-    // MARK: - Co-viewing Section
+
+    // MARK: - Birlikte izleme
     private var coViewingSection: some View {
         Section {
-            Toggle("Birlikte İzleme (Co-viewing)", isOn: $coViewing)
-            
+            Toggle("Bir yetişkinle birlikte izlendi", isOn: $coViewing)
             if coViewing {
-                HStack {
-                    Image(systemName: "checkmark.circle.fill")
-                    Text("Birlikte izleme riski azaltır, öğrenmeyi artırır")
-                        .font(.caption)
-                    Spacer()
-                }
-                .foregroundStyle(.green)
+                Label("Birlikte izleme ve sohbet öğrenmeyi destekler", systemImage: "checkmark.circle.fill")
+                    .font(.caption)
+                    .foregroundStyle(.green)
             }
         } header: {
             Label("Birlikte İzleme", systemImage: "eye.fill")
         } footer: {
-            Text("AAP önerisi: 4-5 yaş için co-viewing öğrenmeyi %20 artırır (Taylor et al., 2024).")
-                .font(.caption)
+            Text("Ekrandakini çocukla konuşmak ve soru sormak, okul öncesi çocukların videodan öğrendiklerini belirgin biçimde artırır (Strouse ve ark., 2013).")
         }
     }
-    
-    // MARK: - Notes Section
+
+    // MARK: - Notlar
     private var notesSection: some View {
         Section {
             TextField("Notlar (isteğe bağlı)", text: $parentNotes, axis: .vertical)
@@ -393,103 +354,8 @@ struct ModularDataEntryView: View {
             Label("Notlar", systemImage: "note.text")
         }
     }
-    
-    // MARK: - Quick Templates
-    private var quickTemplatesSection: some View {
-        Section {
-            Button {
-                showQuickTemplates = true
-            } label: {
-                Label("Hızlı Şablonlar", systemImage: "bolt.fill")
-                    .foregroundStyle(.blue)
-            }
-            
-            if !recentTemplates.isEmpty {
-                ForEach(recentTemplates.prefix(3)) { template in
-                    Button {
-                        applyTemplate(template)
-                    } label: {
-                        HStack {
-                            Image(systemName: template.icon)
-                            VStack(alignment: .leading) {
-                                Text(template.name)
-                                Text(template.description)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                        }
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-        } header: {
-            Label("Hızlı Giriş", systemImage: "bolt.fill")
-        }
-    }
-    
-    private var recentTemplates: [QuickTemplate] {
-        [
-            QuickTemplate(name: "Akşam Rutini", description: "17:45-18:15, TRT Çocuk, Co-viewing", icon: "sunset.fill", category: .tvCartoons, context: .regularRoutine),
-            QuickTemplate(name: "Yemek Yaparken", description: "20 dk, YouTube Kids Onaylı, Co-viewing", icon: "frying.pan.fill", category: .controlledYouTubeKids, context: .parentBusyCooking),
-            QuickTemplate(name: "Hasta Günü", description: "3x20 dk blok, 19:00 son, Sesli kitap", icon: "cross.case.fill", category: .audiobooks, context: .childSick),
-            QuickTemplate(name: "Hafta Sonu Sabah", description: "07:30-08:10, Sıralı izleme", icon: "sunrise.fill", category: .tvCartoons, context: .weekendMorning),
-        ]
-    }
-    
-    // MARK: - Analysis Preview
-    private func analysisPreviewSection(_ analysis: ContentRatingData) -> some View {
-        Section {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text("Uygunluk: \(analysis.appropriatenessScore)/100")
-                        .fontWeight(.semibold)
-                    Spacer()
-                    Text(analysis.educationalValue.rawValue)
-                        .font(.caption)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 2)
-                        .background(educationalValueColor(analysis.educationalValue))
-                        .clipShape(Capsule())
-                }
-                
-                if !analysis.flags.isEmpty {
-                    Text("⚠️ Bayraklar: \(analysis.flags.map(\.rawValue).joined(separator: ", "))")
-                        .font(.caption)
-                        .foregroundStyle(.red)
-                }
-                
-                Text("Önerilen Yaş: \(analysis.recommendedAgeRange)")
-                    .font(.caption)
-                
-                if analysis.coViewingRequired {
-                    Label("Birlikte izleme GEREKLİ", systemImage: "eye.fill")
-                        .font(.caption)
-                        .foregroundStyle(.orange)
-                }
-                
-                Button("Detaylı Analiz") {
-                    showAnalysis = true
-                }
-                .buttonStyle(.borderedProminent)
-                .font(.caption)
-            }
-            .padding(.vertical, 4)
-        } header: {
-            Label("İçerik Analizi", systemImage: "magnifyingglass.circle.fill")
-        }
-    }
-    
-    private func educationalValueColor(_ value: ContentRating.EducationalValue) -> Color {
-        switch value {
-        case .high: return .green
-        case .medium: return .orange
-        case .low: return .red
-        case .none: return .gray
-        }
-    }
-    
-    // MARK: - Save Button
+
+    // MARK: - Kaydet
     private var saveButtonSection: some View {
         Section {
             Button {
@@ -497,83 +363,105 @@ struct ModularDataEntryView: View {
             } label: {
                 HStack {
                     Spacer()
-                    if isAnalyzing {
-                        ProgressView()
-                            .padding(.trailing, 8)
+                    if isSaving {
+                        ProgressView().padding(.trailing, 8)
                     }
                     Text("İzlemeyi Kaydet")
                         .fontWeight(.semibold)
                     Spacer()
                 }
             }
-            .disabled(selectedChild == nil || specificContent.isEmpty || endTime <= startTime)
+            .disabled(selectedChild == nil || specificContent.trimmingCharacters(in: .whitespaces).isEmpty || endTime <= startTime || isSaving)
             .buttonStyle(.borderedProminent)
             .listRowBackground(Color.clear)
+        } footer: {
+            if specificContent.trimmingCharacters(in: .whitespaces).isEmpty {
+                Text("Kaydetmek için içerik adını yazın.")
+            }
         }
     }
-    
-    // MARK: - Helpers
-    private func loadContentSuggestions() {
-        // Load from local database or generate defaults
-        contentSuggestions = [
-            ContentSuggestion(title: "Niloya", category: .tvCartoons),
-            ContentSuggestion(title: "Ege ile Gaga", category: .scienceVideos),
-            ContentSuggestion(title: "MentalUP", category: .educationalApps),
-            ContentSuggestion(title: "Satranç", category: .chessApps),
-            ContentSuggestion(title: "El Yazısı", category: .writingApps),
-            ContentSuggestion(title: "TRT Çocuk Kitaplık", category: .audiobooks),
-        ]
+
+    // MARK: - Yardımcılar
+    private func riskIcon(_ level: RiskLevel) -> String {
+        switch level {
+        case .high: return "exclamationmark.triangle.fill"
+        case .medium: return "exclamationmark.circle.fill"
+        case .low: return "checkmark.circle.fill"
+        case .unknown: return "questionmark.circle.fill"
+        }
     }
-    
-    private func searchContent(query: String) {
-        // Simulate search - in real app would call API
-        contentSuggestions = [
-            ContentSuggestion(title: "\(query) - Bölüm 1", category: selectedCategory),
-            ContentSuggestion(title: "\(query) - Bölüm 2", category: selectedCategory),
-        ]
-    }
-    
-    private func applyTemplate(_ template: QuickTemplate) {
-        startTime = Calendar.current.date(from: DateComponents(hour: 17, minute: 45)) ?? Date()
-        endTime = startTime.addingTimeInterval(30 * 60)
+
+    private func applyTemplate(_ template: QuickTemplateModel) {
+        let now = Date()
+        let duration = TimeInterval(max(1, template.durationMinutes) * 60)
+        if let hour = template.startHour,
+           let start = Calendar.current.date(bySettingHour: hour, minute: template.startMinute ?? 0, second: 0, of: now) {
+            startTime = start
+            endTime = start.addingTimeInterval(duration)
+        } else {
+            endTime = now
+            startTime = now.addingTimeInterval(-duration)
+        }
         selectedCategory = template.category
-        specificContent = template.description
         selectedContext = template.context
-        coViewing = true
+        selectedDevice = template.device
+        coViewing = template.coViewing
+        if !template.contentTitle.isEmpty {
+            specificContent = template.contentTitle
+        }
+        appliedTemplateName = template.name
     }
-    
+
+    private func resetForm() {
+        startTime = Date().addingTimeInterval(-30 * 60)
+        endTime = Date()
+        specificContent = ""
+        parentNotes = ""
+        coViewing = false
+        selectedContext = .regularRoutine
+        appliedTemplateName = nil
+    }
+
+    private func close() {
+        if let onFinished { onFinished() } else { dismiss() }
+    }
+
     private func saveSession() {
         guard let child = selectedChild else { return }
-        
-        isAnalyzing = true
-        
-        // Create session
+        isSaving = true
+
+        let title = specificContent.trimmingCharacters(in: .whitespaces)
+        let category = selectedCategory
         let session = ScreenSession(
             startTime: startTime,
             endTime: endTime,
-            contentCategory: selectedCategory,
-            specificContent: specificContent,
+            contentCategory: category,
+            specificContent: title,
             deviceType: selectedDevice,
             context: selectedContext,
             coViewing: coViewing,
             parentNotes: parentNotes,
             childId: child.id
         )
-        
-        // Analyze content in background using ContentAnalysisService
+        let age = child.age
+
         Task {
             let rating = await contentAnalysisService.analyzeContent(
-                category: selectedCategory,
-                title: specificContent,
-                childAge: selectedChild?.age ?? 4
+                category: category,
+                title: title,
+                childAge: age
             )
-            
             await MainActor.run {
                 session.contentRating = rating
                 modelContext.insert(session)
                 try? modelContext.save()
-                isAnalyzing = false
-                dismiss()
+                isSaving = false
+                if isPresentedAsSheet {
+                    close()
+                } else {
+                    resetForm()
+                    showSavedAlert = true
+                }
             }
         }
     }
@@ -584,13 +472,4 @@ struct ContentSuggestion: Identifiable {
     let id = UUID()
     let title: String
     let category: ContentCategory?
-}
-
-struct QuickTemplate: Identifiable {
-    let id = UUID()
-    let name: String
-    let description: String
-    let icon: String
-    let category: ContentCategory
-    let context: SessionContext
 }

@@ -3,96 +3,83 @@ import SwiftData
 
 struct ContentView: View {
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject var appSettings: AppSettingsManager
-    @Query private var children: [ChildProfile]
-    @Query private var settings: [AppSettings]
-    @State private var selectedTab = 0
-    @State private var showDailyTip = false
-    @State private var dailyTip: DailyTip?
-    @State private var showAddSession = false
-    @State private var showChildProfile = false
+    @StateObject private var router = AppRouter()
     @StateObject private var notificationManager = NotificationManager.shared
-    @State private var analysisEngine: AcademicAnalysisEngine?
-    
-    private var appSettingsData: AppSettings {
-        settings.first ?? AppSettings()
-    }
-    
+
+    @State private var launchTip: LaunchTip?
+    @State private var didShowLaunchTip = false
+    @State private var backgroundedAt: Date?
+
+    /// Uygulama bu kadar süre arka planda kaldıktan sonra dönüldüğünde yeni ipucu gösterilir.
+    private let tipReturnThreshold: TimeInterval = 30 * 60
+
     var body: some View {
-        ZStack {
-            TabView(selection: $selectedTab) {
-                // MARK: - Home Dashboard
-                DashboardView()
-                    .tabItem {
-                        Label("Ana Sayfa", systemImage: "house.fill")
-                    }
-                    .tag(0)
-                
-                // MARK: - Add Session
-                NavigationStack {
-                    ModularDataEntryView()
-                }
-                .tabItem {
-                    Label("İzleme Ekle", systemImage: "plus.circle.fill")
-                }
-                .tag(1)
-                
-                // MARK: - Reports
-                ReportsView()
-                    .tabItem {
-                        Label("Raporlar", systemImage: "chart.bar.fill")
-                    }
-                    .tag(2)
-                
-                // MARK: - Children & Settings
-                ChildrenSettingsView()
-                    .tabItem {
-                        Label("Ayarlar", systemImage: "gearshape.fill")
-                    }
-                    .tag(3)
+        TabView(selection: $router.selectedTab) {
+            DashboardView()
+                .tabItem { Label("Ana Sayfa", systemImage: "house.fill") }
+                .tag(AppRouter.Tab.home)
+
+            NavigationStack {
+                ModularDataEntryView()
             }
-            .accentColor(.blue)
-            .onAppear {
-                if analysisEngine == nil {
-                    analysisEngine = AcademicAnalysisEngine(modelContext: modelContext)
-                }
-                setupNotifications()
-                showDailyTipOnLaunch()
-            }
-            .sheet(isPresented: $showDailyTip) {
-                if let tip = dailyTip {
-                    DailyTipDetailView(tip: tip)
-                }
-            }
-            .sheet(isPresented: $showAddSession) {
-                NavigationStack {
-                    ModularDataEntryView()
-                }
-            }
-            .sheet(isPresented: $showChildProfile) {
-                ChildProfileEditorView()
+            .tabItem { Label("İzleme Ekle", systemImage: "plus.circle.fill") }
+            .tag(AppRouter.Tab.addSession)
+
+            ReportsView()
+                .tabItem { Label("Raporlar", systemImage: "chart.bar.fill") }
+                .tag(AppRouter.Tab.reports)
+
+            ChildrenSettingsView()
+                .tabItem { Label("Ayarlar", systemImage: "gearshape.fill") }
+                .tag(AppRouter.Tab.settings)
+        }
+        .tint(.blue)
+        .environmentObject(router)
+        .task {
+            QuickTemplateModel.seedDefaultsIfNeeded(in: modelContext)
+            setupNotifications()
+            if !didShowLaunchTip {
+                didShowLaunchTip = true
+                try? await Task.sleep(nanoseconds: 700_000_000)
+                showNextTip()
             }
         }
+        .onChange(of: scenePhase) { _, phase in
+            switch phase {
+            case .background:
+                backgroundedAt = Date()
+            case .active:
+                if let since = backgroundedAt,
+                   Date().timeIntervalSince(since) >= tipReturnThreshold,
+                   launchTip == nil {
+                    showNextTip()
+                }
+                backgroundedAt = nil
+            default:
+                break
+            }
+        }
+        .sheet(item: $launchTip) { tip in
+            let service = LaunchTipService.shared
+            LaunchTipView(
+                tip: tip,
+                progressText: "İpucu \(service.shownCount) / \(service.allTips.count)"
+            )
+        }
     }
-    
+
+    private func showNextTip() {
+        launchTip = LaunchTipService.shared.nextTip()
+    }
+
     private func setupNotifications() {
         notificationManager.requestAuthorization()
         if appSettings.notificationsEnabled {
             notificationManager.scheduleDailyReport()
             notificationManager.scheduleWeeklyReport()
             notificationManager.scheduleDailyTip()
-        }
-    }
-    
-    private func showDailyTipOnLaunch() {
-        guard !children.isEmpty, let engine = analysisEngine else { return }
-        let child = children.first!
-        let tip = engine.getDailyTip(for: child)
-        if let tip = tip, !tip.isRead {
-            dailyTip = tip
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
-                showDailyTip = true
-            }
         }
     }
 }

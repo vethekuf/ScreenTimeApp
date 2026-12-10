@@ -43,13 +43,13 @@ class ReportGenerator {
         
         // Content breakdown
         for session in sessions {
-            let key = session.contentCategory.rawValue
+            let key = session.contentCategory.shortName
             report.contentBreakdown[key, default: 0] += session.durationMinutes
             
-            let deviceKey = session.deviceType.rawValue
+            let deviceKey = session.deviceType.displayName
             report.deviceBreakdown[deviceKey, default: 0] += session.durationMinutes
             
-            let contextKey = session.context.rawValue
+            let contextKey = session.context.displayName
             report.contextBreakdown[contextKey, default: 0] += 1
             
             let riskKey = session.riskLevel.rawValue

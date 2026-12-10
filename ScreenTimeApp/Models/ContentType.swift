@@ -71,6 +71,38 @@ enum ContentCategory: String, CaseIterable, Codable {
     var color: Color {
         Color(hex: colorHex)
     }
+
+    /// Kısa ekran adı (kayıtlı değer `rawValue` değişmez)
+    var shortName: String {
+        switch self {
+        case .freeYouTube: return "Serbest YouTube"
+        case .controlledYouTubeKids: return "YouTube Kids"
+        case .controlledNetflix: return "Netflix / Disney+"
+        case .educationalApps: return "Eğitici Uygulama"
+        case .chessApps: return "Satranç"
+        case .scienceVideos: return "Bilim Videosu"
+        case .writingApps: return "Yazı Uygulaması"
+        case .audiobooks: return "Sesli Kitap"
+        case .tvCartoons: return "TV Çizgi Film"
+        case .other: return "Diğer"
+        }
+    }
+
+    /// Kategorinin kısa açıklaması
+    var hint: String {
+        switch self {
+        case .freeYouTube: return "Denetimsiz video, internet"
+        case .controlledYouTubeKids: return "Onaylı içerik modu"
+        case .controlledNetflix: return "Çocuk profili ile"
+        case .educationalApps: return "Öğretici oyun ve uygulamalar"
+        case .chessApps: return "Strateji ve satranç"
+        case .scienceVideos: return "Deney ve keşif"
+        case .writingApps: return "Harf ve el yazısı"
+        case .audiobooks: return "Dinleme, hikâye"
+        case .tvCartoons: return "TRT Çocuk vb. kanallar"
+        case .other: return "Listede olmayan"
+        }
+    }
 }
 
 enum RiskLevel: String, Codable, CaseIterable {
@@ -112,6 +144,16 @@ enum DeviceType: String, CaseIterable, Codable {
         case .other: return .gray
         }
     }
+
+    /// Ekranda gösterilen Türkçe ad (kayıtlı değer `rawValue` değişmez)
+    var displayName: String {
+        switch self {
+        case .iPhone: return "Telefon"
+        case .iPad: return "Tablet"
+        case .tv: return "Televizyon"
+        case .other: return "Diğer"
+        }
+    }
 }
 
 struct ContentRating: Codable {
@@ -142,6 +184,21 @@ struct ContentRating: Codable {
         case lowEducationalValue = "Düşük Eğitsel Değer"
         case aiGenerated = "AI Üretilmiş İçerik"
         case inappropriateAds = "Uygunsuz Reklamlar"
+
+        var displayName: String {
+            switch self {
+            case .violence: return "Şiddet / Korku"
+            case .fastPace: return "Hızlı Tempo / Sık Sahne Değişimi"
+            case .commercialContent: return "Ticari İçerik / Kutu Açılımı"
+            case .inappropriateLanguage: return "Uygunsuz Dil"
+            case .scaryContent: return "Korkutucu Maske / Karakter"
+            case .separationAnxiety: return "Ebeveynden Ayrılma Teması"
+            case .addictiveDesign: return "Bırakmayı Zorlaştıran Tasarım (Otomatik Oynatma)"
+            case .lowEducationalValue: return "Düşük Eğitsel Değer"
+            case .aiGenerated: return "Yapay Zekâ ile Üretilmiş İçerik"
+            case .inappropriateAds: return "Uygunsuz Reklamlar"
+            }
+        }
     }
 }
 
@@ -178,6 +235,35 @@ enum SessionContext: String, Codable, CaseIterable {
     case guestVisit = "Misafir Var"
     case tantrum = "Öfke Nöbeti/Sakinleştirme"
     case other = "Diğer"
+
+    /// Ekranda gösterilen Türkçe ad (kayıtlı değer `rawValue` değişmez)
+    var displayName: String {
+        switch self {
+        case .parentBusyCleaning: return "Ev İşi (Çamaşır, Toparlama)"
+        case .parentBreak: return "Ebeveyn Molası"
+        case .parentShower: return "Duş / Kişisel Bakım"
+        case .childTired: return "Çocuk Yorgun"
+        case .tantrum: return "Öfke Nöbeti / Sakinleştirme"
+        default: return rawValue
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .parentBusyCooking: return "frying.pan.fill"
+        case .parentBusyCleaning: return "washer.fill"
+        case .parentBreak: return "cup.and.saucer.fill"
+        case .parentShower: return "shower.fill"
+        case .childSick: return "cross.case.fill"
+        case .childTired: return "zzz"
+        case .regularRoutine: return "calendar"
+        case .weekendMorning: return "sunrise.fill"
+        case .travel: return "car.fill"
+        case .guestVisit: return "person.2.fill"
+        case .tantrum: return "cloud.bolt.fill"
+        case .other: return "ellipsis.circle.fill"
+        }
+    }
     
     var isInstrumentalUse: Bool {
         switch self {

@@ -145,7 +145,7 @@ class NotificationManager: ObservableObject {
     func scheduleDailyTip() {
         let content = UNMutableNotificationContent()
         content.title = "💡 Günlük İpucu"
-        content.body = "Bugünün ekran yönetimi ipucu hazır. Açarak öğren."
+        content.body = "Bugünün bilimsel ipucu hazır. Uygulamayı açarak okuyabilirsiniz."
         content.sound = .default
         content.categoryIdentifier = "DAILY_TIP"
         
@@ -195,8 +195,8 @@ class NotificationManager: ObservableObject {
     
     func scheduleInstrumentalUseWarning(childName: String, durationMinutes: Int = 20) {
         let content = UNMutableNotificationContent()
-        content.title = "⚠️ Araçsal Kullanım Uyarısı"
-        content.body = "\(childName) \(durationMinutes) dakikadır ekran başında. Script kullanmayı unutmayın: 'Şimdi X yapıyorum, tablet \(durationMinutes) dk sende...'"
+        content.title = "⏱️ Ekran süresi doldu"
+        content.body = "\(childName) \(durationMinutes) dakikadır ekran başında. Söylediğiniz süre doldu; birlikte bir sonraki etkinliğe geçme zamanı."
         content.sound = .default
         content.categoryIdentifier = "INSTRUMENTAL_USE"
         
@@ -269,7 +269,8 @@ class NotificationManager: ObservableObject {
             if let course = nextCourse {
                 let formatter = DateFormatter()
                 formatter.timeStyle = .short
-                body += "\n\n📅 Sonraki kurs: \(course.name) @ \(formatter.string(from: course.startTime))"
+        formatter.locale = Locale(identifier: "tr_TR")
+                body += "\n\n📅 Sonraki kurs: \(course.name), saat \(formatter.string(from: course.startTime))"
             }
         }
         

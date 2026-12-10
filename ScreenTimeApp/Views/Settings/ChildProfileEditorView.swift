@@ -10,11 +10,15 @@ struct ChildProfileEditorView: View {
     @State private var birthDate = Date()
     @State private var gender = "Kız"
     @State private var dailyLimitMinutes = 30
-    @State private var bedtime = Calendar.current.date(from: DateComponents(hour: 20, minute: 30)) ?? Date()
-    @State private var wakeTime = Calendar.current.date(from: DateComponents(hour: 7, minute: 0)) ?? Date()
+    @State private var bedtime = Calendar.current.date(bySettingHour: 20, minute: 30, second: 0, of: Date()) ?? Date()
+    @State private var wakeTime = Calendar.current.date(bySettingHour: 7, minute: 0, second: 0, of: Date()) ?? Date()
     @State private var temperament: TemperamentType = .balanced
     @State private var selectedAvatar = "person.circle.fill"
     @State private var editingChild: ChildProfile?
+
+    init(child: ChildProfile? = nil) {
+        _editingChild = State(initialValue: child)
+    }
     
     let avatars = [
         "person.circle.fill", "heart.circle.fill", "star.circle.fill",
@@ -53,7 +57,7 @@ struct ChildProfileEditorView: View {
                         .padding(.vertical, 8)
                     }
                 } header: {
-                    Text("Avatar Seçin")
+                    Text("Profil Simgesi Seçin")
                 }
                 
                 // Basic Info
@@ -190,7 +194,7 @@ struct CourseEditorView: View {
                     ContentUnavailableView(
                         "Henüz kurs yok",
                         systemImage: "calendar.badge.plus",
-                        description: Text("İlk kursu eklemek için + butonuna basın")
+                        description: Text("İlk kursu eklemek için sağ üstteki + düğmesine dokunun")
                     )
                 } else {
                     ForEach(child.courses) { course in
@@ -219,9 +223,7 @@ struct CourseEditorView: View {
                 }
             }
             .sheet(isPresented: $showAddCourse) {
-                NavigationStack {
-                    CourseDetailEditorView(child: child)
-                }
+                CourseDetailEditorView(child: child)
             }
         }
     }
@@ -235,8 +237,8 @@ struct CourseDetailEditorView: View {
     
     @State private var name = ""
     @State private var dayOfWeek = 1
-    @State private var startTime = Calendar.current.date(from: DateComponents(hour: 17, minute: 30)) ?? Date()
-    @State private var endTime = Calendar.current.date(from: DateComponents(hour: 18, minute: 30)) ?? Date()
+    @State private var startTime = Calendar.current.date(bySettingHour: 17, minute: 30, second: 0, of: Date()) ?? Date()
+    @State private var endTime = Calendar.current.date(bySettingHour: 18, minute: 30, second: 0, of: Date()) ?? Date()
     @State private var location = ""
     @State private var travelTimeMinutes = 15
     

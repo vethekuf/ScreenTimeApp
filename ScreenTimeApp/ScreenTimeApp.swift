@@ -13,6 +13,7 @@ struct ScreenTimeApp: App {
             DailyTip.self,
             AppSettings.self,
             ContentRatingData.self,
+            QuickTemplateModel.self,
         ])
         let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
         
@@ -33,6 +34,7 @@ struct ScreenTimeApp: App {
         WindowGroup {
             ContentView()
                 .environmentObject(appSettings)
+                .environment(\.locale, Locale(identifier: "tr_TR"))
                 .preferredColorScheme(appSettings.colorScheme)
         }
         .modelContainer(sharedModelContainer)

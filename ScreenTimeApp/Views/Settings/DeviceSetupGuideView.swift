@@ -1,76 +1,87 @@
 import SwiftUI
 
+/// Çocuğun kullandığı cihazlarda ebeveyn denetimini adım adım kurmak için genel rehber.
 struct DeviceSetupGuideView: View {
     @Environment(\.dismiss) private var dismiss
-    @State private var currentStep = 0
-    @State private var completedSteps: Set<Int> = []
-    
-    private let steps = DeviceSetupStep.allSteps
-    
+    /// Tamamlanan adımların kimlikleri, virgülle ayrılmış olarak saklanır
+    @AppStorage("deviceGuide.completed") private var completedRaw: String = ""
+    @State private var expanded: Set<String> = []
+
+    private let sections = GuideSection.all
+
+    private var completed: Set<String> {
+        Set(completedRaw.split(separator: ",").map(String.init))
+    }
+
+    private var totalSteps: Int { sections.reduce(0) { $0 + $1.steps.count } }
+
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                // Progress Bar
-                ProgressView(value: Double(completedSteps.count), total: Double(steps.count))
-                    .padding(.horizontal)
-                    .padding(.top, 8)
-                
-                Text("\(completedSteps.count) / \(steps.count) tamamlandı")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .padding(.bottom, 8)
-                
-                // Step Content
-                TabView(selection: $currentStep) {
-                    ForEach(steps.indices, id: \.self) { index in
-                        StepView(step: steps[index], stepNumber: index + 1, totalSteps: steps.count, isCompleted: completedSteps.contains(index)) {
-                            if !completedSteps.contains(index) {
-                                completedSteps.insert(index)
+            List {
+                Section {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Bu rehber; telefon, tablet ve televizyonda yaşa uygun içerik, süre sınırı ve satın alma kontrolünü kurmanıza yardım eder. Yalnızca çocuğunuzun kullandığı cihazların bölümlerini uygulamanız yeterlidir.")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                        ProgressView(value: Double(completed.count), total: Double(max(1, totalSteps)))
+                        Text("\(completed.count) / \(totalSteps) adım tamamlandı")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.vertical, 4)
+                }
+
+                ForEach(sections) { section in
+                    Section {
+                        DisclosureGroup(isExpanded: Binding(
+                            get: { expanded.contains(section.id) },
+                            set: { isOpen in
+                                if isOpen { expanded.insert(section.id) } else { expanded.remove(section.id) }
                             }
-                            // Auto-advance after completion
-                            if index < steps.count - 1 {
-                                withAnimation {
-                                    currentStep = index + 1
+                        )) {
+                            Text(section.why)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .padding(.vertical, 4)
+
+                            ForEach(section.steps) { step in
+                                GuideStepRow(step: step, isDone: completed.contains(step.id)) {
+                                    toggle(step.id)
                                 }
-                            } else {
-                                dismiss()
+                            }
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: section.icon)
+                                    .font(.title3)
+                                    .foregroundStyle(section.color)
+                                    .frame(width: 32)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(section.title)
+                                        .font(.subheadline.weight(.semibold))
+                                    Text("\(section.steps.filter { completed.contains($0.id) }.count) / \(section.steps.count) adım · yaklaşık \(section.minutes) dk")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
                             }
                         }
-                        .tag(index)
                     }
                 }
-                .tabViewStyle(.page(indexDisplayMode: .never))
-                
-                // Navigation Buttons
-                HStack {
-                    if currentStep > 0 {
-                        Button("Geri") {
-                            withAnimation {
-                                currentStep -= 1
-                            }
+
+                Section {
+                    Text("Teknik önlemler tek başına yeterli değildir. Aile içinde konuşulmuş kurallar, ekransız alanlar ve birlikte izleme en etkili korumadır (AAP, 2016).")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Text("Menü adları cihaz modeline ve yazılım sürümüne göre küçük farklılıklar gösterebilir.")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                    if !completed.isEmpty {
+                        Button("İlerlemeyi sıfırla", role: .destructive) {
+                            completedRaw = ""
                         }
-                        .buttonStyle(.bordered)
-                    }
-                    
-                    Spacer()
-                    
-                    if currentStep < steps.count - 1 {
-                        Button("İleri") {
-                            withAnimation {
-                                currentStep += 1
-                            }
-                        }
-                        .buttonStyle(.borderedProminent)
-                    } else {
-                        Button("Tamamla") {
-                            dismiss()
-                        }
-                        .buttonStyle(.borderedProminent)
                     }
                 }
-                .padding()
             }
-            .navigationTitle("Cihaz Sertleştirme (15 dk)")
+            .navigationTitle("Cihaz Güvenlik Rehberi")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -79,308 +90,130 @@ struct DeviceSetupGuideView: View {
             }
         }
     }
+
+    private func toggle(_ id: String) {
+        var set = completed
+        if set.contains(id) { set.remove(id) } else { set.insert(id) }
+        completedRaw = set.sorted().joined(separator: ",")
+    }
 }
 
-// MARK: - Step Model
-struct DeviceSetupStep: Identifiable {
-    let id = UUID()
-    let title: String
-    let subtitle: String
-    let icon: String
-    let color: Color
-    let estimatedMinutes: Int
-    let instructions: [String]
-    let verification: String
-    let warning: String?
-    
-    static let allSteps: [DeviceSetupStep] = [
-        DeviceSetupStep(
-            title: "1. Modem DNS Ayarı",
-            subtitle: "Tüm ev trafiğini temizler (5 dk)",
-            icon: "wifi.router",
-            color: .blue,
-            estimatedMinutes: 5,
-            instructions: [
-                "Tarayıcıya `192.168.1.1` veya `192.168.0.1` yazın (modem altındaki etiketten)",
-                "Kullanıcı: `admin` / Şifre: `admin` (veya etiketten)",
-                "**WAN / İnternet / DHCP / DNS Ayarları** menüsünü bulun",
-                "DNS 1: `185.228.168.168`  /  DNS 2: `185.228.169.169` (CleanBrowsing Family)",
-                "Kaydet → Modem yeniden başlat (güç kapaç/ac)",
-                "Misafir ağı: Ayrı SSID + Farklı şifre (veya kapalı)"
-            ],
-            verification: "Telefonda `dnsleaktest.com` açın → 'CleanBrowsing' IP (185.228.168.x) yazıyorsa OK",
-            warning: "BTK Güvenli İnternet sayfası erişilemiyorsa CleanBrowsing birincil çözümdür"
-        ),
-        DeviceSetupStep(
-            title: "2. Samsung Tablet - Samsung Kids",
-            subtitle: "Çocuk profilleri ve uygulama kilidi (4 dk)",
-            icon: "tablet.landscape",
-            color: .purple,
-            estimatedMinutes: 4,
-            instructions: [
-                "**Ayarlar → Samsung Kids** → Aç (ilk kezse 'Başlat')",
-                "**Profil Yönet → + Profil Ekle** → 2 profil: **Kız (4)** 🟢 / **Erkek (5)** 🔵",
-                "**Her profilde: Uygulama Ekle/Çıkar** → İzin verilen 7 uygulama:",
-                "  ✅ TRT Çocuk, YouTube Kids, MentalUP, Satranç, Yazı, Sesli Kitap (TRT Dinle), Meraklı Minik",
-                "  ❌ Play Store, Chrome, YouTube (ana), Galaxy Store, Ayarlar **KAPALI**",
-                "**Süre Ayarı** → Kız: **25dk/gün** (2×10-15) / Erkek: **30dk/gün** (2×15)",
-                "**Uyku Vakti: 20:00–07:00** (otomatik kapanış)",
-                "**Profil Değiştirme Kilidi: AÇIK** (PIN ile) — Çocuk kendi profilden çıkamaz",
-                "**PIN Belirle** → Sadece anne/baba bilir; 5 yanlışta `kidshome.pin@samsung.com` ile sıfırlama"
-            ],
-            verification: "Çocuk profili aç → YouTube (ana) YOK mu? Profil değiştiremiyor mu? Süre dolunca kapanıyor mu?",
-            warning: "Model Notu: Galaxy Tab A9+ (One UI 5.1/6), S6 Lite (3.1→5), A7 Lite (3.1→4) — Profil kilidi One UI 6.1+ standart; model bazlı doğrulama önerilir"
-        ),
-        DeviceSetupStep(
-            title: "3. Samsung TV - Çocuk Profili",
-            subtitle: "YouTube Kids Onaylı mod + PIN (3 dk)",
-            icon: "tv.fill",
-            color: .green,
-            estimatedMinutes: 3,
-            instructions: [
-                "**Ana Menü → Ayarlar (dişli) → Genel → Sistem Yöneticisi**",
-                "**Çocuk Profili → Profil Oluştur** (Yaş: 4-5)",
-                "**Uygulama Kilidi (App Lock)** → YouTube (ana), Web Browser, Samsung TV Plus, Mağaza **KILITLI/GİZLİ**",
-                "Sadece görünür: TRT Çocuk, YouTube Kids, TRT EBA, Netflix Kids (varsa)",
-                "**YouTube Kids Uygulaması İçinde** → Profil: **Onaylanan İçerik Modu** + Arama KAPALI + Otomatik Oynatma KAPALI + Zamanlayıcı: 35dk",
-                "**TV PIN (4 hane)** — Varsayılan `0000` DEĞİŞTİR",
-                "**Ses Limiti: Maks %70** (Korumalı menüden)",
-                "**İçerik Derecelendirmesi: 4-5 yaş** (Otomatik filtre)"
-            ],
-            verification: "Çocuk profili aç → YouTube (ana) PIN ister mi? Arama kapalı mı? 35dk sonra kapanıyor mu?",
-            warning: "Tizen 8 (2024+) 'Parental Lock' kısayolu Discover ekranına eklendi. Onaylanan İçerik TV arayüzünden ayarlanabilir."
-        ),
-        DeviceSetupStep(
-            title: "4. iPhone 15 (iOS 17/18) - Screen Time",
-            subtitle: "Family Sharing + Per-child limit (3 dk)",
-            icon: "iphone.gen3.radiowaves.left.and.right",
-            color: .orange,
-            estimatedMinutes: 3,
-            instructions: [
-                "**Ayarlar → [İsim] → Family Sharing** → 'Üye Ekle' → 'Çocuk Hesabı Oluştur' (Yaş: 4 / 5) → Anne/baba 'Organizer'",
-                "**Ayarlar → Screen Time → [Çocuk Adı]** → **Screen Time Aç** → 'Bu iPhone'u Yönet'",
-                "**İçerik ve Gizlilik Kısıtlamaları → Aç** → Web İçeriği → **'Sınırlı Yetkili Web Siteleri'** → Sadece 3 site ekle:",
-                "  1. `trtcocuk.net.tr`  2. `youtubekids.com`  3. `merakliminik.tubitak.gov.tr` — Safari tamamen kilitli",
-                "**Uygulama Limitleri** → **Her çocuk profilinde ayrı:** Ekle → Tüm Uygulamalar → **Günlük 20dk**",
-                "(Tablet ≤55dk paylaşımlı + Telefon her çocuk 20dk = **TOPLAM ≤75dk**)",
-                "**Gece Modu / Odaklanma → 'Uyku'** → **20:00–07:00** → İzin Verilenler: Sadece Telefon + Mesaj (Anne/Baba)",
-                "**İndirme/Satın Alma İzinleri → 'Onayla' (Ask to Buy)** — Ebeveyn onayı zorunlu (FaceID/Şifre)"
-            ],
-            verification: "Safari `google.com` gitmez; YouTube Kids açılır; her çocuk 20dk sonra kilitlenir; 20:00 ekran kapanır mı?",
-            warning: "Family Sharing'da her çocuğa AYRI 'Uygulama Limitleri' atanır (doğru kullanım). 'TOPLAM 45dk' yazımı yanlıştır; her çocuk 20dk ayrı limitlidir."
-        ),
-        DeviceSetupStep(
-            title: "✅ Test ve Son Kontrol",
-            subtitle: "Tüm cihazları doğrulayın (1 dk)",
-            icon: "checkmark.shield.fill",
-            color: .green,
-            estimatedMinutes: 1,
-            instructions: [
-                "**Tablet**: Kız profili → 25dk limit → YouTube (ana) YOK → Profil değiştiremiyor → 20:00 kapanıyor",
-                "**Tablet**: Erkek profili → 30dk limit → YouTube (ana) YOK → Profil değiştiremiyor → 20:00 kapanıyor",
-                "**TV**: Çocuk profili → YouTube (ana) PIN ister → Arama kapalı → 35dk sonra kapanıyor",
-                "**iPhone (Kız)**: Safari `google.com` gitmez → YouTube Kids açılır → 20dk kilitlenir → 20:00 kapanır",
-                "**iPhone (Erkek)**: Aynı testler → Her çocuk **ayrı 20dk** limiti",
-                "**Modem DNS**: `dnsleaktest.com` → 'CleanBrowsing' IP (185.228.168.x) yazıyorsa OK",
-                "**Haftalık 5 dk kontrol**: DNS testi, Samsung Kids raporu, TV PIN deneme, iPhone raporu, YouTube Kids liste kontrolü"
-            ],
-            verification: "Tüm testler PASS → Aile sözleşmesini imzalayın, kartları buzdolabına asın, Hafta 0 başlatın!",
-            warning: nil
-        )
-    ]
-}
+struct GuideStepRow: View {
+    let step: GuideStep
+    let isDone: Bool
+    let onToggle: () -> Void
 
-// MARK: - Step View
-struct StepView: View {
-    let step: DeviceSetupStep
-    let stepNumber: Int
-    let totalSteps: Int
-    let isCompleted: Bool
-    let onComplete: () -> Void
-    
-    @State private var expandedInstructions: Set<Int> = []
-    
     var body: some View {
-        ScrollView {
-            VStack(spacing: 24) {
-                // Header
-                VStack(spacing: 12) {
-                    ZStack {
-                        Circle()
-                            .fill(step.color.opacity(0.2))
-                            .frame(width: 80, height: 80)
-                        
-                        Image(systemName: step.icon)
-                            .font(.system(size: 36))
-                            .foregroundStyle(step.color)
-                    }
-                    
-                    VStack(spacing: 4) {
-                        Text("Adım \(stepNumber) / \(totalSteps)")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        
-                        Text(step.title)
-                            .font(.title2)
-                            .fontWeight(.bold)
-                            .multilineTextAlignment(.center)
-                        
-                        Text(step.subtitle)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                    }
-                    
-                    // Time estimate
-                    HStack(spacing: 4) {
-                        Image(systemName: "clock.fill")
-                        Text("~\(step.estimatedMinutes) dakika")
-                    }
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(step.color.opacity(0.1))
-                    .clipShape(Capsule())
-                }
-                .padding(.horizontal)
-                
-                // Instructions
-                VStack(alignment: .leading, spacing: 16) {
-                    ForEach(step.instructions.indices, id: \.self) { index in
-                        InstructionRow(
-                            number: index + 1,
-                            instruction: step.instructions[index],
-                            isExpanded: expandedInstructions.contains(index),
-                            onTap: {
-                                withAnimation {
-                                    if expandedInstructions.contains(index) {
-                                        expandedInstructions.remove(index)
-                                    } else {
-                                        expandedInstructions.insert(index)
-                                    }
-                                }
-                            }
-                        )
-                    }
-                }
-                .padding(.horizontal)
-                
-                // Verification
-                VStack(alignment: .leading, spacing: 8) {
-                    Label("✅ Doğrulama", systemImage: "checkmark.seal.fill")
-                        .font(.headline)
-                        .foregroundStyle(.green)
-                    
-                    Text(step.verification)
-                        .font(.subheadline)
+        Button(action: onToggle) {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: isDone ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(isDone ? Color.green : Color.secondary)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(step.title)
+                        .font(.subheadline.weight(.medium))
                         .foregroundStyle(.primary)
+                        .strikethrough(isDone, color: .secondary)
+                    Text(LocalizedStringKey(step.detail))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .padding()
-                .background(Color.green.opacity(0.1))
-                .clipShape(RoundedRectangle(cornerRadius: 12))
-                .padding(.horizontal)
-                
-                // Warning
-                if let warning = step.warning {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Label("⚠️ Önemli Not", systemImage: "exclamationmark.triangle.fill")
-                            .font(.headline)
-                            .foregroundStyle(.orange)
-                        
-                        Text(warning)
-                            .font(.subheadline)
-                            .foregroundStyle(.primary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .padding()
-                    .background(Color.orange.opacity(0.1))
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
-                    .padding(.horizontal)
-                }
-                
-                // Complete Button
-                if !isCompleted {
-                    Button(action: onComplete) {
-                        HStack {
-                            Image(systemName: "checkmark.circle.fill")
-                            Text("Bu adımı tamamladım")
-                                .fontWeight(.semibold)
-                        }
-                        .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .padding(.horizontal)
-                } else {
-                    HStack {
-                        Image(systemName: "checkmark.circle.fill")
-                            .foregroundStyle(.green)
-                        Text("Tamamlandı ✓")
-                            .fontWeight(.semibold)
-                            .foregroundStyle(.green)
-                    }
-                    .padding(.horizontal)
-                }
             }
-            .padding(.bottom, 20)
+            .padding(.vertical, 4)
+            .contentShape(Rectangle())
         }
-        .background(Color(.systemGroupedBackground))
+        .buttonStyle(.plain)
     }
 }
 
-struct InstructionRow: View {
-    let number: Int
-    let instruction: String
-    let isExpanded: Bool
-    let onTap: () -> Void
-    
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Button(action: onTap) {
-                HStack(alignment: .top, spacing: 12) {
-                    ZStack {
-                        Circle()
-                            .fill(Color.blue.opacity(0.2))
-                            .frame(width: 28, height: 28)
-                        
-                        Text("\(number)")
-                            .font(.caption)
-                            .fontWeight(.bold)
-                            .foregroundStyle(.blue)
-                    }
-                    
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(instruction)
-                            .font(.subheadline)
-                            .foregroundStyle(.primary)
-                            .fixedSize(horizontal: false, vertical: true)
-                        
-                        if isExpanded {
-                            Text("Detay için dokunun")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    
-                    Spacer()
-                    
-                    Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                        .foregroundStyle(.secondary)
-                        .font(.caption)
-                }
-            }
-            .buttonStyle(.plain)
-            
-            if isExpanded {
-                // Additional details could go here
-                Color.clear.frame(height: 0)
-            }
-        }
-        .padding()
-        .background(Color(.systemBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
-        .shadow(color: .black.opacity(0.05), radius: 2, x: 0, y: 1)
-    }
+struct GuideStep: Identifiable {
+    let id: String
+    let title: String
+    let detail: String
+}
+
+struct GuideSection: Identifiable {
+    let id: String
+    let title: String
+    let icon: String
+    let color: Color
+    let minutes: Int
+    let why: String
+    let steps: [GuideStep]
+
+    static let all: [GuideSection] = [
+        GuideSection(
+            id: "net", title: "Ev İnterneti", icon: "wifi", color: .teal, minutes: 10,
+            why: "Evdeki tüm cihazları tek noktadan korumanın en kolay yolu internet hizmetindeki aile filtresidir.",
+            steps: [
+                GuideStep(id: "net1", title: "Güvenli İnternet Hizmeti'ni açın",
+                          detail: "İnternet servis sağlayıcınızın müşteri hizmetleri veya internet sitesi üzerinden ücretsiz **Güvenli İnternet Hizmeti**ni etkinleştirin."),
+                GuideStep(id: "net2", title: "“Çocuk” ya da “Aile” profilini seçin",
+                          detail: "**Çocuk profili** yalnızca uygun bulunmuş sitelere izin verir; **Aile profili** zararlı içerikleri engeller. Okul öncesi için çocuk profili daha uygundur."),
+                GuideStep(id: "net3", title: "Modem yönetim şifresini değiştirin",
+                          detail: "Modemin varsayılan yönetici şifresini değiştirerek ayarların başkaları tarafından değiştirilmesini önleyin."),
+            ]),
+        GuideSection(
+            id: "ios", title: "iPhone ve iPad", icon: "iphone", color: .blue, minutes: 15,
+            why: "Apple cihazlarda Ekran Süresi; süre sınırı, içerik kısıtlaması ve satın alma onayını tek yerden yönetir.",
+            steps: [
+                GuideStep(id: "ios1", title: "Aile Paylaşımı ile çocuk hesabı oluşturun",
+                          detail: "**Ayarlar › [adınız] › Aile Paylaşımı** bölümünden çocuğunuz için bir hesap ekleyin. Böylece ayarları kendi telefonunuzdan yönetebilirsiniz."),
+                GuideStep(id: "ios2", title: "Ekran Süresi'ni açın ve parola belirleyin",
+                          detail: "**Ayarlar › Ekran Süresi** bölümünü açın ve çocuğun bilmediği bir **Ekran Süresi parolası** belirleyin."),
+                GuideStep(id: "ios3", title: "Kapalı Kalma Süresi ayarlayın",
+                          detail: "Uyku saatini kapsayacak şekilde (ör. 19:30–07:30) **Kapalı Kalma Süresi** tanımlayın; yatmadan önceki saat de ekransız kalsın."),
+                GuideStep(id: "ios4", title: "Uygulama limitleri koyun",
+                          detail: "**Uygulama Limitleri** ile video ve oyun uygulamalarına günlük süre sınırı ekleyin (2-5 yaş için toplam en fazla 1 saat önerilir)."),
+                GuideStep(id: "ios5", title: "İçerik kısıtlamalarını yaşa göre ayarlayın",
+                          detail: "**İçerik ve Gizlilik Sınırlamaları** bölümünde uygulama, film ve web içeriği için yaşa uygun sınırı seçin."),
+                GuideStep(id: "ios6", title: "Satın almadan önce onay isteyin",
+                          detail: "Aile Paylaşımı'nda **Satın Almadan Önce Sor** özelliğini açın; uygulama içi satın alımlar sizin onayınıza düşer."),
+            ]),
+        GuideSection(
+            id: "and", title: "Android Telefon ve Tablet", icon: "candybarphone", color: .green, minutes: 15,
+            why: "Android cihazlarda Google'ın ücretsiz Family Link uygulaması benzer denetimleri sağlar.",
+            steps: [
+                GuideStep(id: "and1", title: "Family Link'i kurun",
+                          detail: "Kendi telefonunuza **Google Family Link** uygulamasını indirin ve çocuğunuz için bir Google hesabı oluşturup bağlayın."),
+                GuideStep(id: "and2", title: "Günlük süre ve yatma saati belirleyin",
+                          detail: "Family Link'te **Günlük sınır** ve **Uyku vakti** ayarlarını yapın."),
+                GuideStep(id: "and3", title: "Google Play onayını açın",
+                          detail: "Uygulama indirme ve satın alma işlemlerinin sizin onayınızla yapılmasını sağlayın; içerik sınırını yaşa göre seçin."),
+            ]),
+        GuideSection(
+            id: "tv", title: "Akıllı Televizyon", icon: "tv", color: .orange, minutes: 10,
+            why: "Televizyon çoğu evde en uzun açık kalan ekrandır; uygulama ve kanal kilidi önemlidir.",
+            steps: [
+                GuideStep(id: "tv1", title: "Ebeveyn kilidi PIN'i belirleyin",
+                          detail: "Televizyonun **Ayarlar** menüsündeki **Ebeveyn Denetimi** ya da **Çocuk Kilidi** bölümünden bir PIN belirleyin."),
+                GuideStep(id: "tv2", title: "Yayın ve uygulama yaş sınırını ayarlayın",
+                          detail: "Yaşa uygun olmayan programlar ve uygulamalar için PIN istenmesini sağlayın; çocuğun kendi başına açabileceği uygulamaları sınırlayın."),
+                GuideStep(id: "tv3", title: "Video uygulamalarında çocuk profili kullanın",
+                          detail: "Netflix, Disney+ ve benzeri uygulamalarda **çocuk profili** oluşturun ve **otomatik oynatmayı** kapatın."),
+            ]),
+        GuideSection(
+            id: "yt", title: "YouTube Kids", icon: "play.rectangle.fill", color: .red, minutes: 5,
+            why: "Okul öncesi çocuklar için denetimsiz video platformları yerine çocuklara özel, onaylı içerik modu önerilir.",
+            steps: [
+                GuideStep(id: "yt1", title: "Ebeveyn hesabıyla çocuk profili açın",
+                          detail: "YouTube Kids'te çocuğunuz için ayrı bir profil oluşturun ve yaş grubunu seçin."),
+                GuideStep(id: "yt2", title: "“Yalnızca onaylı içerik” modunu seçin",
+                          detail: "Profil ayarlarında içerik ayarını **yalnızca onayladığınız video ve kanallar** olacak şekilde değiştirin."),
+                GuideStep(id: "yt3", title: "Aramayı kapatın ve zamanlayıcı kurun",
+                          detail: "**Arama** özelliğini kapatın ve uygulamanın **zamanlayıcı** özelliğiyle süre sınırı koyun."),
+            ]),
+        GuideSection(
+            id: "home", title: "Ev Kuralları", icon: "house.fill", color: .purple, minutes: 10,
+            why: "Teknik ayarlar, ailenin birlikte belirlediği kurallarla desteklendiğinde etkili olur.",
+            steps: [
+                GuideStep(id: "home1", title: "Ekransız alanları belirleyin",
+                          detail: "**Yemek masası, araba ve yatak odası** ekransız alanlar olsun (AAP önerisi)."),
+                GuideStep(id: "home2", title: "Cihazları geceleri oda dışında şarj edin",
+                          detail: "Tablet ve telefonlar için ortak bir şarj yeri belirleyin."),
+                GuideStep(id: "home3", title: "Bitiş kuralını önceden konuşun",
+                          detail: "Ekran başlamadan **ne zaman ve nasıl biteceğini** çocukla konuşun; bitiş için birkaç dakika önceden uyarı verin."),
+            ]),
+    ]
 }

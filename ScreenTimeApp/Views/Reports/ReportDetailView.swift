@@ -4,14 +4,25 @@ import SwiftData
 struct ReportDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
+    @Query private var children: [ChildProfile]
     let report: AnalysisReport
     @State private var showShareSheet = false
-    @State private var selectedSection = 0
-    
+    @State private var selectedSection: Int
+
     private let sections = ["Özet", "İçerik", "Uyarılar", "Öneriler", "Bulgular", "Uyku"]
-    
+
+    init(report: AnalysisReport, initialSection: Int = 0) {
+        self.report = report
+        _selectedSection = State(initialValue: initialSection)
+    }
+
     private var reportGenerator: ReportGenerator {
         ReportGenerator(modelContext: modelContext)
+    }
+
+    private var reportChild: ChildProfile {
+        children.first(where: { $0.id == report.childId })
+            ?? ChildProfile(name: "Çocuk", birthDate: Date(), gender: "", dailyLimitMinutes: 60)
     }
     
     var body: some View {
@@ -60,7 +71,7 @@ struct ReportDetailView: View {
                 }
             }
             .sheet(isPresented: $showShareSheet) {
-                ShareSheet(items: [reportGenerator.formatDetailedReport(report, child: ChildProfile(name: "Çocuk", birthDate: Date(), gender: "", dailyLimitMinutes: 30))])
+                ShareSheet(items: [reportGenerator.formatDetailedReport(report, child: reportChild)])
             }
         }
     }
@@ -74,7 +85,7 @@ struct ReportHeaderView: View {
         VStack(spacing: 12) {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(report.reportType.rawValue)
+                    Text(report.reportType.title)
                         .font(.title2)
                         .fontWeight(.bold)
                     

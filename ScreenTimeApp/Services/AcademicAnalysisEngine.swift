@@ -63,47 +63,45 @@ class AcademicAnalysisEngine {
         let isWeekend = Calendar.current.isDateInWeekend(session.startTime)
         let dailyLimit = child.dailyLimitMinutes
         
-        // AAP/WHO Guidelines
-        let recommendedMax = age <= 4 ? 30 : 45 // Conservative limits based on research
-        
-        if duration > recommendedMax && !isWeekend {
+        // AAP / DSÖ önerileri
+        let recommendedMax = age < 2 ? 0 : 60
+        _ = dailyLimit
+
+        if recommendedMax > 0 && duration > recommendedMax {
             warnings.append(Warning(
-                title: "Süre Aşımı",
-                message: "Bu oturum \(duration) dk sürdü. \(age) yaş için önerilen üst sınır \(recommendedMax) dk (AAP 2026, WHO 2019). Uzun oturumlar dikkat süresini kısaltabilir (Lillard & Peterson, 2011).",
+                title: "Uzun Oturum",
+                message: "Bu oturum \(duration) dakika sürdü. 2-5 yaş için önerilen günlük toplam ekran süresi en fazla 60 dakikadır.",
                 severity: .warning,
                 relatedSessions: [session.id],
-                academicBasis: "Lillard & Peterson (2011): 9 dk hızlı tempo EF bozar; AAP 2026: <1 saat/gün referansı",
-                suggestedAction: "Oturumu 2x15 dk bloklara bölün. Arada 5 dk hareket/su molası verin."
+                academicBasis: "AAP (2016), Media and Young Minds; DSÖ (2019) 5 yaş altı kılavuzu",
+                suggestedAction: "Ekranı kısa bölümlere ayırın; aralarda hareketli oyun veya dışarıda zaman planlayın."
             ))
         }
-        
-        // Attention span consideration
-        let attentionSpan = age == 4 ? 10 : 15 // 4y: ~10dk, 5y: ~15dk
-        if duration > attentionSpan * 2 {
+
+        if duration > 30 {
             insights.append(AcademicInsight(
-                title: "Dikkat Süresi Aşımı",
-                description: "\(child.age) yaş ortalama dikkat süresi ~\(attentionSpan) dk. \(duration) dk tek blok, bilişsel yük oluşturabilir (Diamond, 2013).",
-                evidenceLevel: .strong,
-                citation: "Diamond (2013): 4-5 yaş dikkat süresi 10-15 dk; Strouse & Samson (2021): video deficit g≈-0.53",
+                title: "Tek Seferde Uzun İzleme",
+                description: "\(duration) dakikalık kesintisiz izleme, aynı süreyi kısa bölümlere ayırmaya göre hareket, oyun ve konuşma için daha az fırsat bırakır.",
+                evidenceLevel: .moderate,
+                citation: "AAP (2016); DSÖ (2019)",
                 relatedContentType: session.contentCategory,
-                actionableAdvice: "Oturumu \(attentionSpan) dk bloklara bölün. Arada 5 dk fizyolojik sıfırlama (su, ağır iş, nefes) yapın."
+                actionableAdvice: "Önceden belirlenmiş bir bitiş noktası (ör. tek bölüm) seçin ve bitişten birkaç dakika önce haber verin."
             ))
         }
-        
-        // Weekend limits
-        if Calendar.current.isDateInWeekend(session.startTime) && duration > 45 {
+
+        if isWeekend && duration > 45 {
             recommendations.append(Recommendation(
-                title: "Hafta Sonu Sınırı",
-                description: "Hafta sonu oturumu 45 dk üstünde. Karar kuralı: Dün ≤21:30 yatışsa 35-40 dk, >22:00 yatışsa EKRAN YOK (Mindell 2015, Korman 2026).",
+                title: "Hafta Sonu Dengesi",
+                description: "Hafta sonu oturumu 45 dakikayı aştı. Hafta sonları da yatma-kalkma saatlerini ve ekran sınırlarını hafta içine yakın tutmak uyku düzenini korur.",
                 priority: .medium,
-                category: "Hafta Sonu Yönetimi",
-                actionItems: ["08:30 kesin kapanış uygulayın", "Dün gece yatış saatine göre karar verin", "Ekransız alternatifler (oyun, park) öncelikli"],
+                category: "Hafta Sonu",
+                actionItems: ["Ekranı önceden belirlenen saatte bitirin", "Açık havada oyun zamanı planlayın", "Uyku saatlerini hafta içinden çok kaydırmayın"],
                 evidenceBased: true,
-                citation: "Mindell et al. (2015): Tutarlı rutin uykuyi iyileştirir; Korman (2026): Social jetlag ebeveyn limitiyle önlenir"
+                citation: "Mindell ve ark. (2015) Sleep; DSÖ (2019)"
             ))
         }
     }
-    
+
     // MARK: - Content Category Analysis
     private func analyzeContentCategory(
         _ session: ScreenSession,
@@ -112,93 +110,53 @@ class AcademicAnalysisEngine {
         warnings: inout [Warning],
         recommendations: inout [Recommendation]
     ) {
-        let category = session.contentCategory
-        
-        // Free YouTube Risk
         if session.contentCategory == .freeYouTube {
             warnings.append(Warning(
-                title: "Serbest YouTube Riski",
-                message: "Serbest YouTube 4-5 yaş için algoritemik riskler (Elsagate, AI içerik, unboxing, otomatik oynatma) taşır (Papadamou et al., 2020). YouTube Kids 'Onaylanan İçerik' moduna geçiş şiddetle önerilir.",
+                title: "Denetimsiz Video Platformu",
+                message: "Denetimsiz video platformlarında otomatik oynatma, reklam ve çocuklara uygun görünen ancak rahatsız edici içerikle karşılaşma riski vardır.",
                 severity: .critical,
                 relatedSessions: [session.id],
-                academicBasis: "Papadamou et al. (2020): %84.3 Elsagate tespit başarı; AAP 2026: Otomatik oynatma/algoritma riski",
-                suggestedAction: "YouTube Kids 'Onaylanan İçerik' moduna geçin. Arama ve otomatik oynatma KAPALI olmalı."
+                academicBasis: "Papadamou ve ark. (2020); Radesky ve ark. (2022) JAMA Network Open; AAP (2016)",
+                suggestedAction: "YouTube Kids'te “yalnızca onaylı içerik” modunu kullanın; aramayı ve otomatik oynatmayı kapatın."
             ))
         }
-        
-        // Educational Apps - MentalUP Specific
-        if session.specificContent.localizedCaseInsensitiveContains("mentalup") {
-            if session.context == .childTired || session.context == .childSick {
-                warnings.append(Warning(
-                    title: "Yorgunlukta MentalUP Kullanımı",
-                    message: "MentalUP faydası (Sop & Hançer, 2025) *dinlenmiş/sınıf ortamında* kanıtlanmıştır. Yorgun/hasta çocukta bilişsel yük ekler, fayda sağlayamaz.",
-                    severity: .warning,
-                    relatedSessions: [session.id],
-                    academicBasis: "Sop & Hançer (2025): N=40, dinlenmiş çocuklarda etki; yorgunlukta test EDİLMEMİŞ",
-                    suggestedAction: "Yorgun günde MentalUP yerine sesli kitap/sakin çizgi film + kapanış ritüeli tercih edin."
-                ))
-            }
-        }
-        
-        // Lingokids - TR Arayüzü Yok
-        if session.specificContent.localizedCaseInsensitiveContains("lingokids") {
-            if !session.coViewing {
-                warnings.append(Warning(
-                    title: "Lingokids Co-viewing ZORUNLU",
-                    message: "Lingokids Türkçe arayüzü YOK (Resmi 2026: EN/ES/PT-BR). 'Dil öğretir' iddiası desteklenmez; 'fonemik farkındalık' hedeflenmeli. Co-viewing ZORUNLU (Snyder 2024).",
-                    severity: .warning,
-                    relatedSessions: [session.id],
-                    academicBasis: "Snyder et al. (2024): Lingokids fonlu RCT, sadece EN/ES/PT-BR; TR arayüzü YOK",
-                    suggestedAction: "Co-viewing YAPIN. Her 2-3 dk'da bir Türkçe karşılık verin: 'Jump! — Zıpla!'"
-                ))
-            }
-        }
-        
-        // Chess Apps vs Board
+
         if session.contentCategory == .chessApps {
-            if !session.specificContent.localizedCaseInsensitiveContains("tahta") &&
-               !session.specificContent.localizedCaseInsensitiveContains("board") {
-                insights.append(AcademicInsight(
-                    title: "Satranç Uygulaması vs Tahta",
-                    description: "Satranç transfer kanıtı zayıf (Sala & Gobet, 2017: aktif kontrollü çalışmalarda etki ~0). Uygulama = desen tekrarı, Tahta = sosyal/oynama. Haftada 3 kurs gününde uygulama 10 dk = tekrar, boş günde tahta 15 dk = oynama.",
-                    evidenceLevel: .strong,
-                    citation: "Sala & Gobet (2017): Aktif kontrollü çalışmalarda satranç transferi ~0; Sosyal etkileşim kritik",
-                    relatedContentType: .chessApps,
-                    actionableAdvice: "Kurs günleri: uygulama 10 dk (puzzle tekrarı). Boş günler: tahta 15 dk (oynama/sohbet)."
-                ))
-            }
+            insights.append(AcademicInsight(
+                title: "Satranç ve Zekâ Oyunları",
+                description: "Satranç keyifli ve değerli bir beceridir; ancak genel zekâ ve okul başarısına aktarımı bilimsel olarak zayıf bulunmuştur. Bir yetişkinle tahtada oynamak sosyal etkileşim de sağlar.",
+                evidenceLevel: .moderate,
+                citation: "Sala ve Gobet (2016) Educational Research Review; Sala ve Gobet (2017) Curr Dir Psychol Sci",
+                relatedContentType: .chessApps,
+                actionableAdvice: "Uygulamanın yanında gerçek tahtada birlikte oynamaya da zaman ayırın."
+            ))
         }
-        
-        // Writing Apps - Stylus vs Paper
+
         if session.contentCategory == .writingApps {
-            if session.specificContent.localizedCaseInsensitiveContains("stylus") ||
-               session.specificContent.localizedCaseInsensitiveContains("kalem") {
-                warnings.append(Warning(
-                    title: "Stylus Kullanımı Riskli",
-                    message: "Mayer et al. (2020) RCT (N=147): Kalem > Stylus > Klavye. Stylus harf tanımada ve görme-boşluk becerisinde kalemden zayıf. 4 yaşta 'yazı öğretimi' değil 'kalem tutma/çizgi takibi' hedeflenmeli.",
-                    severity: .warning,
-                    relatedSessions: [session.id],
-                    academicBasis: "Mayer et al. (2020) RCT N=147: Kalem > Stylus (harf tanıma, görme-boşluk)",
-                    suggestedAction: "Uygulama 5 dk (harf şekli tanıma) → HEMEN kâğıt-kalem 10 dk (aynı harfi yazma/çizme). Stylus KULLANMAYIN."
-                ))
-            }
+            insights.append(AcademicInsight(
+                title: "Harf Çalışmasında Kalem",
+                description: "Anaokulu çocuklarında kalemle çalışmak, harf öğrenmeyi klavyeye göre daha iyi destekledi; tablet kalemi ile kâğıt-kalem arasında belirgin fark bulunmadı.",
+                evidenceLevel: .moderate,
+                citation: "Mayer C ve ark. (2020) Front Psychol 10:3054",
+                relatedContentType: .writingApps,
+                actionableAdvice: "Uygulamada görülen harfi ardından kâğıda birlikte yazın veya çizin."
+            ))
         }
-        
-        // Fast-paced Content Warning
-        let fastPacedKeywords = ["aksiyon", "hızlı", "koşu", "kavga", "slapstick", "race", "fight"]
+
+        let fastPacedKeywords = ["aksiyon", "hızlı", "kavga", "yarış", "race", "fight"]
         let contentLower = session.specificContent.lowercased()
         if fastPacedKeywords.contains(where: { contentLower.contains($0) }) {
             warnings.append(Warning(
-                title: "Hızlı Tempo İçeriği Riski",
-                message: "Lillard & Peterson (2011) RCT: 9 dk hızlı tempo çizgi film 4 yaşlılerde aniden yürütücü işlevi bozar. Hızlı tempo EF'yi aniden baskılar.",
+                title: "Hızlı Tempolu İçerik",
+                message: "9 dakikalık hızlı tempolu çizgi film bile 4 yaş çocuklarda hemen sonrasında dikkat ve öz denetim performansını düşürdü.",
                 severity: .warning,
                 relatedSessions: [session.id],
-                academicBasis: "Lillard & Peterson (2011) RCT N=60: 9 dk hızlı tempo aniden EF bozar",
-                suggestedAction: "Sakin tempo, bilim/doğa (Ege ile Gaga, Meraklı Minik) veya yavaş çizgi film (Niloya, Momo) tercih edin."
+                academicBasis: "Lillard ve Peterson (2011) Pediatrics 128(4):644-649",
+                suggestedAction: "Sakin tempolu, hikâyesi takip edilebilen içerik seçin; izledikten sonra hareketli bir oyunla geçiş yapın."
             ))
         }
     }
-    
+
     // MARK: - Context Analysis
     private func analyzeContext(
         _ session: ScreenSession,
@@ -208,44 +166,42 @@ class AcademicAnalysisEngine {
         recommendations: inout [Recommendation]
     ) {
         let context = session.context
-        
-        // Digital Pacifier Risk
-        if context.isInstrumentalUse && session.durationMinutes > 20 {
+
+        if context == .tantrum {
             warnings.append(Warning(
-                title: "Dijital Emzik (Digital Pacifier) Riski",
-                message: "Radesky et al. (2023): Cihazla sakinleştirme ↔ duygusal reaktivite ARTIŞI çift yönlüdür. Ebeveyn stresi → instrumental use → çocuk davranış sorunları → daha çok stres döngüsü. 20 dk üzeri instrumental use riski artırır.",
+                title: "Sakinleştirmek İçin Ekran",
+                message: "Çocuğu sakinleştirmek için sık sık cihaz vermek, 3-5 yaş çocuklarda sonraki aylarda duygusal tepkiselliğin artmasıyla ilişkili bulundu.",
                 severity: .warning,
                 relatedSessions: [session.id],
-                academicBasis: "Radesky et al. (2023) JAMA Pediatrics: Çift yönlü ilişki; Instrumental use → davranış sorunları",
-                suggestedAction: "Script kullanın: 'Şimdi yemek yapıyorum, tablet 20 dk sende. Bitince birlikte masayı kurarız.' Süre 20 dk geçmesin."
+                academicBasis: "Radesky ve ark. (2023) JAMA Pediatrics 177(1):62-70",
+                suggestedAction: "Önce duyguyu adlandırın, birlikte nefes alın veya sarılın; ekranı sakinleştirme aracı olarak kullanmamaya çalışın."
             ))
         }
-        
-        // Sick Child Context
-        if session.context == .childSick {
-            insights.append(AcademicInsight(
-                title: "Hasta Günü Protokolü",
-                description: "Hastalıkta 3.5 saat kesintisiz ekran (gözlem) → melatonin baskılama, uyku basamak kayması, ertesi gün çöküş. Potegal (2003) öfke eğrisi + melatonin fizyolojisi: Gün içi planlı (su/atıştırmalık her 45 dk, ışık azaltma) → Ertesi gün 45-60 dk kademeli sıfırlama (güneş 20 dk + yapılandırılmış oyun 25 dk).",
-                evidenceLevel: .moderate,
-                citation: "Potegal & Davidson (2003): Öfke eğrisi 5-10 dk zirve; Hartstein 2022: Melatonin %85 baskılanır; Radesky 2023: Çift yönlü ilişki",
-                relatedContentType: nil,
-                actionableAdvice: "Hasta günde: 20-30 dk bloklar, 19:00 son ekran, ışık azaltma, su/atıştırmalık her 45 dk. Ertesi gün: Güneş 20 dk → yapılandırılmış oyun 25 dk → opsiyonel 20 dk sakin ekran (sadece karar kuralı sağlanıyorsa)."
+
+        if context.isInstrumentalUse && session.durationMinutes > 20 {
+            recommendations.append(Recommendation(
+                title: "Ebeveyn Meşgulken Ekran",
+                description: "Yemek veya ev işi sırasında verilen ekran 20 dakikayı aştı. Önceden söylenen bir süre ve bitişten sonra yapılacak ortak bir etkinlik, geçişi kolaylaştırır.",
+                priority: .medium,
+                category: "Günlük Rutin",
+                actionItems: ["Başlamadan süreyi söyleyin", "Zamanlayıcı kullanın", "Bitince birlikte yapılacak işi belirleyin (ör. masayı kurmak)"],
+                evidenceBased: true,
+                citation: "AAP (2016); Hiniker ve ark. (2016) ACM CHI"
             ))
         }
-        
-        // Weekend Morning Context
-        if session.context == .weekendMorning {
+
+        if context == .childSick {
             insights.append(AcademicInsight(
-                title: "Hafta Sonu Sabah Karar Kuralı",
-                description: "Social jetlag riski: Dün ≤21:30 yatışsa → sabah ekran VAR (35-40 dk sıralı); >22:00 yatışsa → EKRAN YOK. Mindell (2015): Tutarlı rutin uykuyi iyileştirir. 08:30 kesin kapanış → 09:00 kahvaltı/oyun.",
+                title: "Hastalık Günleri",
+                description: "Hastalık günlerinde ekran süresinin artması doğaldır. Akşam saatlerinde ekranı azaltmak ve yatmadan önce ekransız zaman bırakmak uyku düzenini korumaya yardımcı olur.",
                 evidenceLevel: .moderate,
-                citation: "Mindell et al. (2015): Tutarlı rutin doz-bağımlı uyku iyileştirir; Korman (2026): Social jetlag ebeveyn limitiyle önlenir",
+                citation: "Hartstein ve ark. (2022) J Pineal Res; AAP (2016)",
                 relatedContentType: nil,
-                actionableAdvice: "08:30 KESİN kapanış. Karar kuralı: 'Dün gece 21:30 sonrası yattıysa → sabah ekran VAR; 22:00 sonrası yattıysa → YOK'. 09:00 kahvaltı/park/açık hava geçişi."
+                actionableAdvice: "Sakin içerik, sesli hikâye ve kısa bölümler tercih edin; iyileşince normal rutine dönün."
             ))
         }
     }
-    
+
     // MARK: - Co-viewing Analysis
     private func analyzeCoViewing(
         _ session: ScreenSession,
@@ -254,42 +210,41 @@ class AcademicAnalysisEngine {
     ) {
         if !session.coViewing && session.contentCategory.requiresCoViewing {
             insights.append(AcademicInsight(
-                title: "Co-viewing Eksikliği",
-                description: "\(session.contentCategory.rawValue) için co-viewing önerilir. Taylor et al. (2024) meta-analiz: Co-viewing öğrenmeyi küçük ama anlamlı artırır (g=0.198). Video deficit (Strouse & Samson, 2021: g≈-0.53) co-viewing ile kısmen kapatılır.",
+                title: "Birlikte İzleme Önerilir",
+                description: "\(session.contentCategory.shortName) içeriğinde birlikte izleme önerilir. Küçük çocuklar videodan, canlı bir kişiden öğrendikleri kadar iyi öğrenemez; yetişkinin soru sorması bu açığı azaltır.",
                 evidenceLevel: .strong,
-                citation: "Taylor et al. (2024) meta-analiz: g=0.198; Strouse & Samson (2021): video deficit g≈-0.53",
+                citation: "Strouse ve Samson (2021) Child Development; Strouse ve ark. (2013) Developmental Psychology",
                 relatedContentType: session.contentCategory,
-                actionableAdvice: "İzlerken 1 soru sorun: 'Ne oldu?' 'Neden üzgün?' Sonra: 'Bunu evde nasıl deneyebiliriz?' Co-viewing 1 soru bile video deficit'i kısmen kapatır."
+                actionableAdvice: "İzlerken “Sence şimdi ne olacak?” gibi bir soru sorun; sonra izleneni gerçek hayatla ilişkilendirin."
             ))
         }
-        
+
         if session.coViewing {
             insights.append(AcademicInsight(
-                title: "Co-viewing Pozitif Etkisi",
-                description: "Birlikte izleme yapılıyor - harika! Co-viewing video deficit'i kısmen kapatır (g≈-0.53 → g≈-0.30), dil gelişimini destekler, duygusal düzenlemeyi modelleyerek öz-düzenlemeyi destekler.",
+                title: "Birlikte İzleme",
+                description: "Birlikte izleme ve izlenen hakkında konuşma, daha iyi dil becerileriyle ilişkilidir ve çocuğun ekrandan öğrendiğini gerçek hayata aktarmasına yardımcı olur.",
                 evidenceLevel: .strong,
-                citation: "Strouse & Samson (2021); Taylor et al. (2024); Radesky (2016): Co-viewing duygu düzenleme modellemesi",
+                citation: "Madigan ve ark. (2020) JAMA Pediatrics; Strouse ve Samson (2021) Child Development",
                 relatedContentType: session.contentCategory,
-                actionableAdvice: "İzlerken 1 soru sorun, sonrasında 1 cümlelik özet isteyin. 'Bunu evde nasıl deneyebiliriz?' köprüsü kurun."
+                actionableAdvice: "İzledikten sonra çocuğunuzdan hikâyeyi kısaca anlatmasını isteyin."
             ))
         }
     }
-    
+
     // MARK: - Device Analysis
     private func analyzeDevice(_ session: ScreenSession, insights: inout [AcademicInsight]) {
         if session.deviceType == .iPhone || session.deviceType == .iPad {
-            // Small screen considerations
             insights.append(AcademicInsight(
-                title: "Küçük Ekran (Telefon/Tablet) Kullanımı",
-                description: "Küçük ekranlar görsel baskı artırır, görüş mesafesi kısalır (20-20-20 kuralı zorlaşır). Tablet/telefon kullanımında 20 dk'da bir 20 feet (6m) uzağa 20 sn bakma kuralı zorlaştırılır. Mümkünse TV (büyük ekran, 2-3m mesafe) tercih edin.",
+                title: "Telefon ve Tablet",
+                description: "Elde tutulan cihazlar kişisel kullanıma ve birlikte izlemenin azalmasına daha yatkındır. Uzun süre yakına bakılan etkinlikler miyopi riskinde artışla ilişkilidir.",
                 evidenceLevel: .moderate,
-                citation: "AAP 2026 ergonomi önerileri; 20-20-20 kuralı göz yorgunluğu için makul",
+                citation: "Huang, Chang ve Wu (2015) PLoS One; He ve ark. (2015) JAMA",
                 relatedContentType: nil,
-                actionableAdvice: "Mümkünse TV/YouTube Kids TV uygulaması kullanın. Telefon/tablet kullanımında 20 dk'da bir 'Uzağa bak' molası verin."
+                actionableAdvice: "Mümkünse ortak alanda ve birlikte kullanın; her gün açık havada zaman geçirmeye özen gösterin."
             ))
         }
     }
-    
+
     // MARK: - Time of Day Analysis
     private func analyzeTimeOfDay(
         _ session: ScreenSession,
@@ -297,36 +252,34 @@ class AcademicAnalysisEngine {
         insights: inout [AcademicInsight],
         warnings: inout [Warning]
     ) {
-        let hour = Calendar.current.component(.hour, from: session.startTime)
-        let bedtimeHour = Calendar.current.component(.hour, from: child.bedtime)
-        let hoursBeforeBed = bedtimeHour - hour
-        
-        // Screen before bed analysis
-        if hoursBeforeBed <= 2 && hoursBeforeBed > 0 {
+        let calendar = Calendar.current
+        let endMinutes = calendar.component(.hour, from: session.endTime) * 60 + calendar.component(.minute, from: session.endTime)
+        let bedMinutes = calendar.component(.hour, from: child.bedtime) * 60 + calendar.component(.minute, from: child.bedtime)
+        let minutesBeforeBed = bedMinutes - endMinutes
+
+        if minutesBeforeBed >= 0 && minutesBeforeBed < 60 {
             warnings.append(Warning(
-                title: "Yatmadan Önce Ekran Riski",
-                message: "Yatışa \(hoursBeforeBed) saat kala ekran. Hartstein (2022): Akşam ışığı melatonini %85 bastırır (3-4.9 yaş), 50 dk sonra bile %62'sinde alt kalır. AAP 2026: Yatmadan 1 saat önce ekransız ZORUNLU. Bu oturum melatonin baskılayıp uyku geciktirebilir.",
+                title: "Yatmadan Hemen Önce Ekran",
+                message: "Ekran, yatış saatine \(minutesBeforeBed) dakika kala bitti. Okul öncesi çocuklar akşam ışığına çok duyarlıdır; parlak ekran ışığı uyku hormonunu baskılayıp uykuya geçişi geciktirebilir.",
                 severity: .warning,
                 relatedSessions: [session.id],
-                academicBasis: "Hartstein et al. (2022): %85 melatonini baskılama, 50 dk sonra sürer; AAP 2026: Yatmadan 1 saat ekransız",
-                suggestedAction: "Ekranı yatmadan en az 1.5 saat önce bitirin. Bu oturum \(session.endTime.formatted(date: .omitted, time: .shortened))'de bitecek → Melatonin baskılanır. Erken başlatın veya ertesi güne bırakın."
+                academicBasis: "Hartstein ve ark. (2022) J Pineal Res 72(2):e12780; AAP (2016)",
+                suggestedAction: "Ekranı yatmadan en az 1 saat önce bitirin; son saati kitap ve sakin oyunla geçirin."
             ))
         }
-        
-        // Morning screen on weekend
-        if Calendar.current.isDateInWeekend(session.startTime) && hour < 9 {
-            let wakeHour = Calendar.current.component(.hour, from: Date())
+
+        if calendar.isDateInWeekend(session.startTime) && calendar.component(.hour, from: session.startTime) < 9 {
             insights.append(AcademicInsight(
-                title: "Hafta Sonu Erken Sabah Ekranı",
-                description: "Erken uyanışta ekran (07:30-09:00) social jetlag riski taşır. Karar kuralı: Dün ≤21:30 yatışsa → sabah ekran VAR (35-40 dk); >22:00 yatışsa → EKRAN YOK. 08:30 kesin bitiş.",
+                title: "Hafta Sonu Sabah Ekranı",
+                description: "Hafta sonu sabah ekranı, gün içindeki hareket ve açık hava zamanını azaltabilir. Hafta sonu düzenini hafta içine yakın tutmak uyku ve rutini korur.",
                 evidenceLevel: .moderate,
-                citation: "Mindell 2015 (rutin), Korman 2026 (social jetlag)",
+                citation: "Mindell ve ark. (2015) Sleep; DSÖ (2019)",
                 relatedContentType: nil,
-                actionableAdvice: "08:30 KESİN kapanış. Karar kuralı uygulayın: 'Dün gece 21:30 sonrası yattıysa → sabah ekran VAR; 22:00 sonrası yattıysa → YOK'."
+                actionableAdvice: "Sabah ekranı için önceden bir bitiş saati belirleyin ve ardından kahvaltı veya dışarıda oyuna geçin."
             ))
         }
     }
-    
+
     // MARK: - Risk Level Analysis
     private func analyzeRiskLevel(
         _ session: ScreenSession,
@@ -338,16 +291,15 @@ class AcademicAnalysisEngine {
         if session.riskLevel == .high {
             warnings.append(Warning(
                 title: "Yüksek Riskli Oturum",
-                message: "Bu oturum YÜKSEK RİSKLİ olarak değerlendirildi. İçerik türü, süre, bağlam ve co-viewing eksikliği birleşerek risk oluşturuyor. Çocuğun mizajı (\(child.temperament.rawValue)) bu riski artırabilir.",
+                message: "İçerik türü, süre ve durumun birleşimi bu oturumu yüksek riskli kılıyor.",
                 severity: .critical,
                 relatedSessions: [session.id],
-                academicBasis: "Kombine risk faktörleri: İçerik + Süre + Bağlam + Co-viewing eksikliği",
-                suggestedAction: "Bu oturumu iptal edin veya: 1) Sessiz içerik seçin, 2) Co-viewing YAPIN, 3) Süreyi 15-20 dk'ya indirin, 4) Fizyolojik sıfırlama ekleyin."
+                academicBasis: "AAP (2016); Lillard ve Peterson (2011); Radesky ve ark. (2023)",
+                suggestedAction: "Benzer durumlarda daha sakin bir içerik seçin, süreyi kısaltın ve mümkünse birlikte izleyin."
             ))
         }
     }
-    
-    // MARK: - Report Generation
+        // MARK: - Report Generation
     func generateReport(for child: ChildProfile, type: AnalysisReport.ReportType) async -> AnalysisReport {
         let calendar = Calendar.current
         let endDate = Date()
@@ -378,13 +330,13 @@ class AcademicAnalysisEngine {
         
         // Content breakdown
         for session in sessions {
-            let key = session.contentCategory.rawValue
+            let key = session.contentCategory.shortName
             report.contentBreakdown[key, default: 0] += session.durationMinutes
             
-            let deviceKey = session.deviceType.rawValue
+            let deviceKey = session.deviceType.displayName
             report.deviceBreakdown[deviceKey, default: 0] += session.durationMinutes
             
-            let contextKey = session.context.rawValue
+            let contextKey = session.context.displayName
             report.contextBreakdown[contextKey, default: 0] += 1
         }
         

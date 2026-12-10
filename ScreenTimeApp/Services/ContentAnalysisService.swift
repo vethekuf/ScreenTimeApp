@@ -284,7 +284,7 @@ class ContentAnalysisService {
         case .audiobooks:
             return "Dil gelişimini destekler, uyku rutinine entegre edilebilir"
         case .controlledYouTubeKids, .tvCartoons:
-            return "Co-viewing ile izlenirse duygusal gelişimi destekleyebilir"
+            return "Birlikte izlenirse duygusal gelişimi destekleyebilir"
         case .freeYouTube:
             return "4-5 yaş için GELİŞİMSEL OLARAK RİSKLİ - Serbest gezinme algoritemik riskler taşır"
         default:
@@ -299,7 +299,7 @@ class ContentAnalysisService {
         case .writingApps: return "4-6 yaş"
         case .chessApps: return "5-10 yaş"
         case .audiobooks: return "3-8 yaş"
-        case .controlledYouTubeKids, .tvCartoons: return "4-6 yaş (Co-viewing ile)"
+        case .controlledYouTubeKids, .tvCartoons: return "4-6 yaş (birlikte izleyerek)"
         case .freeYouTube: return "13+ (Aile denetiminde)"
         default: return "İçerik özelinde değerlendirme"
         }
@@ -348,7 +348,7 @@ class ContentAnalysisService {
             coViewingRequired: category.requiresCoViewing,
             educationalValue: educationalValueAssessment(category: category),
             contentFlags: flags.map(\.rawValue),
-            source: "AI Analysis v1.0"
+            source: "Uygulama içi analiz"
         )
     }
     
@@ -369,11 +369,11 @@ class ContentAnalysisService {
         case .audiobooks:
             return "Dil gelişimini, hayal gücünü, dinleme becerisini destekler. Uyku rutininde etkili."
         case .scienceVideos:
-            return "Bilimsel süreç becerileri (gözlem, tahmin, sorgulama) için uygun. Co-viewing ile ev deneyi köprüsü kurun."
+            return "Gözlem, tahmin ve soru sorma becerileri için uygun. İzledikten sonra benzer bir deneyi evde birlikte yapabilirsiniz."
         case .controlledYouTubeKids, .tvCartoons:
-            return "Co-viewing ile izlenirse duygusal gelişim, değerler eğitimi desteklenebilir. Sakin tempo tercih edilmeli."
+            return "Birlikte izlenip konuşulursa duygusal gelişim ve değerler eğitimi desteklenebilir. Sakin tempolu içerik tercih edilmeli."
         case .freeYouTube:
-            return "\(childAge) yaş için GELİŞİMSEL OLARAK RİSKLİ. Algoritma, otomatik oynatma, reklam, Elsagate, AI içerik riskleri."
+            return "\(childAge) yaş için önerilmez: otomatik oynatma, reklam ve çocuklara uygun görünen ancak rahatsız edici içerik riski vardır."
         default:
             return "İçerik özelinde değerlendirme gerekli. Bölüm bazında ön izleme yapın."
         }
@@ -385,7 +385,7 @@ class ContentAnalysisService {
         case .writingApps: return "4-6 yaş"
         case .chessApps: return "5-10 yaş"
         case .audiobooks: return "3-8 yaş"
-        case .controlledYouTubeKids, .tvCartoons: return "4-6 yaş (Co-viewing ile)"
+        case .controlledYouTubeKids, .tvCartoons: return "4-6 yaş (birlikte izleyerek)"
         case .freeYouTube: return "13+ (Aile denetiminde)"
         default: return "İçerik özelinde değerlendirme"
         }
@@ -416,7 +416,7 @@ extension ContentAnalysisService {
         if let detected = recognizeContent(from: title) {
             if detected.category != category {
                 enhancedCategory = detected.category
-                suggestions.append("İçerik türü '\(detected.category.rawValue)' olarak algılandı. Değiştirmek ister misiniz?")
+                suggestions.append("İçerik türü '\(detected.category.shortName)' olarak algılandı. Değiştirmek ister misiniz?")
             }
             enhancedTitle = detected.suggestedTitle
         }

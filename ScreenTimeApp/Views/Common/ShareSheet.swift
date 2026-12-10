@@ -25,6 +25,49 @@ struct ShareSheet: UIViewControllerRepresentable {
 
 // MARK: - Export Data Helper
 struct ExportHelper {
+    /// Dosya adında kullanılacak tarih (eğik çizgi içermez)
+    static var fileDateStamp: String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "tr_TR")
+        f.dateFormat = "yyyy-MM-dd"
+        return f.string(from: Date())
+    }
+
+    /// CSV hücresi için güvenli metin
+    static func csvField(_ value: String) -> String {
+        let escaped = value.replacingOccurrences(of: "\"", with: "\"\"")
+        return "\"\(escaped)\""
+    }
+
+    /// Tüm çocukların izleme kayıtlarını tek CSV dosyasına yazar
+    static func exportAllSessions(_ sessions: [ScreenSession], childNames: [UUID: String]) -> URL? {
+        var csv = "\u{FEFF}Çocuk;Tarih;Başlangıç;Bitiş;Süre (dk);İçerik Türü;İçerik Adı;Cihaz;Durum;Birlikte İzleme;Risk;Not\n"
+        for session in sessions.sorted(by: { $0.startTime < $1.startTime }) {
+            let row = [
+                csvField(childNames[session.childId] ?? "-"),
+                session.startTime.formatted(date: .numeric, time: .omitted),
+                session.startTime.formatted(date: .omitted, time: .shortened),
+                session.endTime.formatted(date: .omitted, time: .shortened),
+                "\(session.durationMinutes)",
+                csvField(session.contentCategory.shortName),
+                csvField(session.specificContent),
+                csvField(session.deviceType.displayName),
+                csvField(session.context.displayName),
+                session.coViewing ? "Evet" : "Hayır",
+                session.riskLevel.rawValue,
+                csvField(session.parentNotes)
+            ].joined(separator: ";")
+            csv += row + "\n"
+        }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("EkranSuresi_Kayitlar_\(fileDateStamp).csv")
+        do {
+            try csv.write(to: url, atomically: true, encoding: .utf8)
+            return url
+        } catch {
+            return nil
+        }
+    }
+
     static func exportReports(_ reports: [AnalysisReport], childName: String) -> URL? {
         let formatter = DateFormatter()
         formatter.dateStyle = .short
@@ -47,7 +90,7 @@ struct ExportHelper {
             csv += row + "\n"
         }
         
-        let fileName = "\(childName)_EkranRaporlari_\(Date().formatted(date: .numeric, time: .omitted)).csv"
+        let fileName = "\(childName)_EkranRaporlari_\(fileDateStamp).csv"
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(fileName)
         
         do {
@@ -73,17 +116,17 @@ struct ExportHelper {
                 session.startTime.formatted(date: .omitted, time: .shortened),
                 session.endTime.formatted(date: .omitted, time: .shortened),
                 "\(session.durationMinutes)",
-                session.contentCategory.rawValue,
+                session.contentCategory.shortName,
                 session.specificContent.replacingOccurrences(of: ",", with: ";"),
-                session.deviceType.rawValue,
-                session.context.rawValue,
+                session.deviceType.displayName,
+                session.context.displayName,
                 session.coViewing ? "Evet" : "Hayır",
                 session.riskLevel.rawValue
             ].joined(separator: ",")
             csv += row + "\n"
         }
         
-        let fileName = "\(childName)_Izlemeler_\(Date().formatted(date: .numeric, time: .omitted)).csv"
+        let fileName = "\(childName)_Izlemeler_\(fileDateStamp).csv"
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(fileName)
         
         do {
