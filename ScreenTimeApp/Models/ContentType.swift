@@ -276,9 +276,10 @@ enum SessionContext: String, Codable, CaseIterable {
     
     var riskLevel: RiskLevel {
         switch self {
-        case .childSick, .childTired, .tantrum: return .high
+        case .tantrum: return .high
+        case .childTired: return .medium
         case .parentBusyCooking, .parentBusyCleaning, .parentBreak, .parentShower: return .medium
-        case .regularRoutine, .weekendMorning: return .low
+        case .regularRoutine, .weekendMorning, .childSick: return .low
         default: return .medium
         }
     }

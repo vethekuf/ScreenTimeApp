@@ -1,0 +1,9 @@
+# Xcode / XcodeGen
+build/
+DerivedData/
+*.xcodeproj/
+xcuserdata/
+*.ipa
+.DS_Store
+# Yerel notlar
+HATA_LOGU.txt

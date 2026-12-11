@@ -4,12 +4,12 @@ import SwiftData
 struct ReportDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
-    @Query private var children: [ChildProfile]
+    @Query(sort: \ChildProfile.createdAt) private var children: [ChildProfile]
     let report: AnalysisReport
     @State private var showShareSheet = false
     @State private var selectedSection: Int
 
-    private let sections = ["Özet", "İçerik", "Uyarılar", "Öneriler", "Bulgular", "Uyku"]
+    private let sections = ["Özet", "İçerik", "Uyarılar", "Öneriler", "Bulgular", "Yatış"]
 
     init(report: AnalysisReport, initialSection: Int = 0) {
         self.report = report
@@ -30,7 +30,7 @@ struct ReportDetailView: View {
             ScrollView {
                 VStack(spacing: 20) {
                     // Header
-                    ReportHeaderView(report: report)
+                    ReportHeaderView(report: report, childName: children.first(where: { $0.id == report.childId })?.name)
                     
                     // Section Picker
                     Picker("Bölüm", selection: $selectedSection) {
@@ -67,6 +67,7 @@ struct ReportDetailView: View {
                         showShareSheet = true
                     } label: {
                         Image(systemName: "square.and.arrow.up")
+                            .accessibilityLabel("Raporu paylaş")
                     }
                 }
             }
@@ -80,12 +81,13 @@ struct ReportDetailView: View {
 // MARK: - Report Header
 struct ReportHeaderView: View {
     let report: AnalysisReport
-    
+    var childName: String? = nil
+
     var body: some View {
         VStack(spacing: 12) {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(report.reportType.title)
+                    Text(childName.map { "\($0) · \(report.reportType.title)" } ?? report.reportType.title)
                         .font(.title2)
                         .fontWeight(.bold)
                     
@@ -110,10 +112,10 @@ struct ReportHeaderView: View {
             
             // Key Metrics
             HStack(spacing: 16) {
-                MetricCard(title: "Günlük Ort.", value: "\(Int(report.averageDailyMinutes)) dk", icon: "calendar", color: .blue)
-                MetricCard(title: "Ort. Oturum", value: "\(Int(report.averageSessionDuration)) dk", icon: "clock", color: .orange)
-                MetricCard(title: "Birlikte", value: "%\(Int(report.coViewingRate * 100))", icon: "eye.fill", color: .green)
-                MetricCard(title: "Oturumlar", value: "\(report.contentBreakdown.values.reduce(0, +) > 0 ? report.contentBreakdown.count : 0)", icon: "film.stack", color: .purple)
+                MetricCard(title: "Günlük Ort.", value: "\(Int(report.averageDailyMinutes.rounded())) dk", icon: "calendar", color: .blue)
+                MetricCard(title: "Ort. İzleme", value: "\(Int(report.averageSessionDuration.rounded())) dk", icon: "clock", color: .orange)
+                MetricCard(title: "Birlikte", value: "%\(Int((report.coViewingRate * 100).rounded()))", icon: "person.2.fill", color: .green)
+                MetricCard(title: "İzleme", value: "\(report.sessionCount)", icon: "film.stack", color: .purple)
             }
             .padding(.horizontal)
         }
@@ -161,7 +163,7 @@ struct SummarySection: View {
                             }
                             .frame(height: 24)
                             
-                            Text("\(minutes) dk (%\(Int(percentage)))")
+                            Text("\(minutes) dk (%\(Int(percentage.rounded())))")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                                 .frame(width: 80, alignment: .trailing)
@@ -216,7 +218,7 @@ struct SummarySection: View {
                             Text(context)
                                 .font(.subheadline)
                             Spacer()
-                            Text("\(count) oturum")
+                            Text("\(count) izleme")
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                         }
@@ -272,7 +274,7 @@ struct ContentSection: View {
                         .font(.subheadline)
                         .fontWeight(.medium)
                     
-                    Text("%\(Int(percentage))")
+                    Text("%\(Int(percentage.rounded()))")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -302,15 +304,17 @@ struct WarningsSection: View {
             ContentUnavailableView(
                 "Uyarı Yok",
                 systemImage: "checkmark.circle.fill",
-                description: Text("Bu dönemde herhangi bir uyarı oluşturulmadı. Harika!")
+                description: Text(report.sessionCount == 0 ? "Bu dönemde izleme kaydı yok." : "Bu dönemde uyarı gerektiren bir durum bulunmadı.")
             )
         } else {
-            List {
+            VStack(spacing: 12) {
                 ForEach(report.warnings) { warning in
                     WarningRowView(warning: warning)
+                        .padding(.horizontal)
+                        .background(Color(.systemBackground))
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
                 }
             }
-            .listStyle(.plain)
         }
     }
 }
@@ -345,14 +349,14 @@ struct WarningRowView: View {
             Divider()
             
             VStack(alignment: .leading, spacing: 4) {
-                Text("📚 Akademik Dayanak:")
+                Label("Kaynak", systemImage: "books.vertical")
                     .font(.caption)
                     .fontWeight(.medium)
                 Text(warning.academicBasis)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 
-                Text("💡 Önerilen Aksiyon:")
+                Label("Ne yapabilirsiniz?", systemImage: "lightbulb")
                     .font(.caption)
                     .fontWeight(.medium)
                 Text(warning.suggestedAction)
@@ -390,15 +394,17 @@ struct RecommendationsSection: View {
             ContentUnavailableView(
                 "Öneri Yok",
                 systemImage: "checkmark.circle.fill",
-                description: Text("Bu dönemde özel öneri bulunmuyor.")
+                description: Text(report.sessionCount == 0 ? "Bu dönemde izleme kaydı yok." : "Bu dönemde özel öneri bulunmuyor.")
             )
         } else {
-            List {
+            VStack(spacing: 12) {
                 ForEach(report.recommendations) { rec in
                     RecommendationRowView(recommendation: rec)
+                        .padding(.horizontal)
+                        .background(Color(.systemBackground))
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
                 }
             }
-            .listStyle(.plain)
         }
     }
 }
@@ -450,7 +456,7 @@ struct RecommendationRowView: View {
             }
             
             if let citation = recommendation.citation {
-                Text("📚 \(citation)")
+                Label(citation, systemImage: "books.vertical")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -486,15 +492,17 @@ struct InsightsSection: View {
             ContentUnavailableView(
                 "Bulgu Yok",
                 systemImage: "doc.text.magnifyingglass",
-                description: Text("Bu dönemde akademik bulgu bulunmuyor.")
+                description: Text(report.sessionCount == 0 ? "Bu dönemde izleme kaydı yok." : "Bu dönemde gösterilecek bilimsel bulgu yok.")
             )
         } else {
-            List {
+            VStack(spacing: 12) {
                 ForEach(report.academicInsights) { insight in
                     InsightRowView(insight: insight)
+                        .padding(.horizontal)
+                        .background(Color(.systemBackground))
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
                 }
             }
-            .listStyle(.plain)
         }
     }
 }
@@ -526,12 +534,12 @@ struct InsightRowView: View {
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
             
-            Text("💡 \(insight.actionableAdvice)")
+            Label(insight.actionableAdvice, systemImage: "lightbulb")
                 .font(.subheadline)
                 .foregroundStyle(.blue)
             
             if !insight.citation.isEmpty {
-                Text("📚 \(insight.citation)")
+                Label(insight.citation, systemImage: "books.vertical")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -567,68 +575,64 @@ struct InsightRowView: View {
     }
 }
 
-// MARK: - Sleep Section
+// MARK: - Yatış Saati Bölümü
+/// Uyku ölçülmez; kayıtlara göre yatış saatine yakın ekran süresi gösterilir.
 struct SleepSection: View {
     let report: AnalysisReport
-    
+
     var body: some View {
         if let sleep = report.sleepCorrelation {
             VStack(alignment: .leading, spacing: 16) {
-                // Correlation Card
                 VStack(alignment: .leading, spacing: 12) {
                     HStack {
-                        Image(systemName: correlationIcon(sleep.correlation))
+                        Image(systemName: statusIcon(sleep))
                             .font(.title)
-                            .foregroundStyle(correlationColor(sleep.correlation))
-                        
+                            .foregroundStyle(statusColor(sleep))
+                            .accessibilityHidden(true)
+
                         VStack(alignment: .leading) {
-                            Text("Uyku Korelasyonu")
+                            Text("Yatış Saati ve Ekran")
                                 .font(.headline)
                             Text(sleep.correlation)
-                                .font(.title2)
+                                .font(.title3)
                                 .fontWeight(.bold)
-                                .foregroundStyle(correlationColor(sleep.correlation))
+                                .foregroundStyle(statusColor(sleep))
                         }
                     }
-                    
+
                     Text(sleep.notes)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
                 .padding()
-                .background(correlationColor(sleep.correlation).opacity(0.1))
+                .background(statusColor(sleep).opacity(0.1))
                 .clipShape(RoundedRectangle(cornerRadius: 16))
-                
-                // Sleep Metrics
+
                 HStack(spacing: 16) {
-                    SleepMetricCard(title: "Ort. Yatış", value: sleep.averageBedtime.formatted(date: .omitted, time: .shortened), icon: "moon.fill", color: .blue)
-                    SleepMetricCard(title: "Ort. Uyanış", value: sleep.averageWakeTime.formatted(date: .omitted, time: .shortened), icon: "sun.max.fill", color: .orange)
-                    SleepMetricCard(title: "Yatmadan Önce Ekran", value: "\(sleep.screenTimeBeforeBedMinutes) dk", icon: "iphone.gen3.radiowaves.left.and.right", color: sleep.screenTimeBeforeBedMinutes > 0 ? .red : .green)
+                    SleepMetricCard(title: "Planlanan Yatış", value: sleep.averageBedtime.formatted(date: .omitted, time: .shortened), icon: "moon.fill", color: .blue)
+                    SleepMetricCard(title: "Planlanan Uyanış", value: sleep.averageWakeTime.formatted(date: .omitted, time: .shortened), icon: "sun.max.fill", color: .orange)
+                    SleepMetricCard(title: "Yatışa Yakın Ekran", value: "\(sleep.screenTimeBeforeBedMinutes) dk", icon: "iphone", color: sleep.screenTimeBeforeBedMinutes > 0 ? .red : .green)
                 }
             }
             .padding(.horizontal)
         } else {
             ContentUnavailableView(
-                "Uyku Verisi Yok",
+                "Değerlendirilecek kayıt yok",
                 systemImage: "moon.zzz.fill",
-                description: Text("HealthKit entegrasyonu ile uyku verileri analiz edilebilir.")
+                description: Text("Bu bölüm, izleme kayıtlarının çocuğun yatış saatine ne kadar yakın olduğunu gösterir. Bu dönemde kayıt yok.")
             )
         }
     }
-    
-    private func correlationIcon(_ correlation: String) -> String {
-        if correlation.contains("Pozitif") { return "checkmark.circle.fill" }
-        if correlation.contains("Negatif") { return "xmark.circle.fill" }
-        return "questionmark.circle.fill"
+
+    private func statusIcon(_ sleep: SleepCorrelationData) -> String {
+        sleep.screenTimeBeforeBedMinutes > 0 ? "exclamationmark.triangle.fill" : "checkmark.circle.fill"
     }
-    
-    private func correlationColor(_ correlation: String) -> Color {
-        if correlation.contains("Pozitif") { return .green }
-        if correlation.contains("Negatif") { return .red }
-        return .gray
+
+    private func statusColor(_ sleep: SleepCorrelationData) -> Color {
+        if sleep.correlation.contains("Yatıştan sonra") { return .red }
+        return sleep.screenTimeBeforeBedMinutes > 0 ? .orange : .green
     }
 }
-
 struct SleepMetricCard: View {
     let title: String
     let value: String

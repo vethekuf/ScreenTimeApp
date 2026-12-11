@@ -5,7 +5,7 @@ extension AnalysisReport.ReportType {
     /// Seçicide gösterilen kısa ad (kayıtlı değer `rawValue` değişmez)
     var shortName: String {
         switch self {
-        case .daily: return "1 Gün"
+        case .daily: return "Bugün"
         case .threeDays: return "3 Gün"
         case .weekly: return "7 Gün"
         case .biweekly: return "15 Gün"
@@ -34,14 +34,24 @@ struct PresentedReport: Identifiable {
 struct ReportsView: View {
     @Environment(\.modelContext) private var modelContext
     @EnvironmentObject private var router: AppRouter
-    @Query private var children: [ChildProfile]
+    @Query(sort: \ChildProfile.createdAt) private var children: [ChildProfile]
     @Query(sort: \AnalysisReport.generatedAt, order: .reverse) private var reports: [AnalysisReport]
-    @Query private var sessions: [ScreenSession]
-    @State private var selectedChild: ChildProfile?
+    @Query(sort: \ScreenSession.startTime, order: .reverse) private var sessions: [ScreenSession]
     @State private var selectedReportType: AnalysisReport.ReportType = .weekly
     @State private var isGenerating = false
     @State private var presented: PresentedReport?
     @State private var showNoChildAlert = false
+    @State private var pendingRequest: AppRouter.ReportRequest?
+    @State private var showAllReports = false
+    @State private var reportPendingDelete: AnalysisReport?
+
+    private var selectedChild: ChildProfile? {
+        children.first(where: { $0.id == router.selectedChildId }) ?? children.first
+    }
+
+    private var selectedChildBinding: Binding<ChildProfile?> {
+        Binding(get: { selectedChild }, set: { router.selectedChildId = $0?.id })
+    }
 
     private var childReports: [AnalysisReport] {
         guard let child = selectedChild else { return [] }
@@ -57,6 +67,7 @@ struct ReportsView: View {
                             Image(systemName: "person.crop.circle.badge.plus")
                                 .font(.largeTitle)
                                 .foregroundStyle(.secondary)
+                                .accessibilityHidden(true)
                             Text("Rapor oluşturmak için önce Ayarlar'dan bir çocuk profili ekleyin.")
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
@@ -69,7 +80,7 @@ struct ReportsView: View {
                         .background(Color(.systemGray6))
                         .clipShape(RoundedRectangle(cornerRadius: 16))
                     } else {
-                        ChildSelectorView(selectedChild: $selectedChild, children: children)
+                        ChildSelectorView(selectedChild: selectedChildBinding, children: children)
                     }
 
                     ReportTypeSelectorView(selectedType: $selectedReportType)
@@ -79,18 +90,19 @@ struct ReportsView: View {
                         child: selectedChild,
                         type: selectedReportType
                     ) {
-                        generateReport(type: selectedReportType, section: 0, save: true)
+                        generateReport(childId: selectedChild?.id, type: selectedReportType, section: 0, save: true)
                     }
 
                     if !childReports.isEmpty {
                         ExistingReportsView(
-                            reports: Array(childReports.prefix(10)),
+                            reports: showAllReports ? childReports : Array(childReports.prefix(5)),
+                            totalCount: childReports.count,
+                            showAll: $showAllReports,
                             onSelect: { report in
                                 presented = PresentedReport(report: report, section: 0)
                             },
                             onDelete: { report in
-                                modelContext.delete(report)
-                                try? modelContext.save()
+                                reportPendingDelete = report
                             }
                         )
                     }
@@ -100,16 +112,13 @@ struct ReportsView: View {
                 .padding()
             }
             .navigationTitle("Raporlar")
-            .onAppear {
-                if selectedChild == nil { selectedChild = children.first }
-                handleRouterRequest()
-            }
-            .onChange(of: router.reportRequest) { _, _ in
-                handleRouterRequest()
-            }
-            .onChange(of: children.count) { _, _ in
-                if selectedChild == nil || !children.contains(where: { $0.id == selectedChild?.id }) {
-                    selectedChild = children.first
+            .onAppear { handleRouterRequest() }
+            .onChange(of: router.reportRequest) { _, _ in handleRouterRequest() }
+            .onChange(of: isGenerating) { _, generating in
+                // Hazırlanırken gelen istek kaybolmasın
+                if !generating, let request = pendingRequest {
+                    pendingRequest = nil
+                    run(request)
                 }
             }
             .sheet(item: $presented) { item in
@@ -121,24 +130,46 @@ struct ReportsView: View {
             } message: {
                 Text("Rapor görüntülemek için önce bir çocuk profili ekleyin.")
             }
+            .confirmationDialog("Rapor silinsin mi?", isPresented: Binding(get: { reportPendingDelete != nil }, set: { if !$0 { reportPendingDelete = nil } }), titleVisibility: .visible) {
+                Button("Raporu Sil", role: .destructive) {
+                    if let report = reportPendingDelete {
+                        modelContext.delete(report)
+                        try? modelContext.save()
+                    }
+                    reportPendingDelete = nil
+                }
+                Button("Vazgeç", role: .cancel) { reportPendingDelete = nil }
+            } message: {
+                Text("Kayıtlı rapor silinir; izleme kayıtları etkilenmez.")
+            }
         }
     }
 
     private func handleRouterRequest() {
         guard let request = router.reportRequest else { return }
         router.reportRequest = nil
+        if isGenerating {
+            pendingRequest = request
+        } else {
+            run(request)
+        }
+    }
+
+    private func run(_ request: AppRouter.ReportRequest) {
         selectedReportType = request.type
-        if selectedChild == nil { selectedChild = children.first }
-        guard selectedChild != nil else {
+        if let id = request.childId, children.contains(where: { $0.id == id }) {
+            router.selectedChildId = id
+        }
+        guard let child = children.first(where: { $0.id == request.childId }) ?? selectedChild else {
             showNoChildAlert = true
             return
         }
-        generateReport(type: request.type, section: request.section, save: false)
+        generateReport(childId: child.id, type: request.type, section: request.section, save: false)
     }
 
     /// Raporu oluşturur. `save` true ise "Kaydedilmiş Raporlar" listesine eklenir.
-    private func generateReport(type: AnalysisReport.ReportType, section: Int, save: Bool) {
-        guard let child = selectedChild, !isGenerating else { return }
+    private func generateReport(childId: UUID?, type: AnalysisReport.ReportType, section: Int, save: Bool) {
+        guard let child = children.first(where: { $0.id == childId }), !isGenerating else { return }
         isGenerating = true
         Task { @MainActor in
             let generator = ReportGenerator(modelContext: modelContext)
@@ -167,6 +198,10 @@ struct ReportTypeSelectorView: View {
                 }
             }
             .pickerStyle(.segmented)
+
+            Text(selectedType == .daily ? "Bugün 00:00'dan şu ana kadar." : "Bugün dahil son \(selectedType.days) takvim günü.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
         .padding()
         .background(Color(.systemGray6))
@@ -202,12 +237,14 @@ struct GenerateReportButton: View {
 
 struct ExistingReportsView: View {
     let reports: [AnalysisReport]
+    let totalCount: Int
+    @Binding var showAll: Bool
     let onSelect: (AnalysisReport) -> Void
     let onDelete: (AnalysisReport) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Kaydedilmiş Raporlar")
+            Text("Kaydedilmiş Raporlar (\(totalCount))")
                 .font(.headline)
 
             ForEach(reports) { report in
@@ -223,7 +260,14 @@ struct ExistingReportsView: View {
                 }
             }
 
-            Text("Silmek için rapora basılı tutun.")
+            if totalCount > 5 {
+                Button(showAll ? "Daha az göster" : "Tümünü göster (\(totalCount))") {
+                    showAll.toggle()
+                }
+                .font(.subheadline)
+            }
+
+            Text("Kaydedilmiş rapor, oluşturulduğu andaki durumu gösterir. Silmek için rapora basılı tutun.")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }
@@ -249,9 +293,13 @@ struct ReportListItemView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
 
+                    Text("Oluşturuldu: \(report.generatedAt.formatted(date: .abbreviated, time: .shortened))")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+
                     HStack(spacing: 16) {
                         Label("\(report.totalScreenTimeMinutes) dk", systemImage: "clock")
-                        Label("%\(Int(report.coViewingRate * 100)) birlikte", systemImage: "eye")
+                        Label("%\(Int((report.coViewingRate * 100).rounded())) birlikte", systemImage: "person.2")
                         Label("\(report.warnings.count) uyarı", systemImage: "exclamationmark.triangle")
                     }
                     .font(.caption)
@@ -262,6 +310,7 @@ struct ReportListItemView: View {
 
                 Image(systemName: "chevron.right")
                     .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
             }
             .padding()
             .background(Color(.systemBackground))
@@ -271,7 +320,6 @@ struct ReportListItemView: View {
         .buttonStyle(.plain)
     }
 }
-
 // MARK: - Hızlı İpuçları (tüm çocuklar için genel)
 struct QuickInsightsView: View {
     let sessions: [ScreenSession]
@@ -286,13 +334,18 @@ struct QuickInsightsView: View {
     /// Son 7 günde tüm çocuklar için genel tablo
     private var weekStats: (avgPerChild: Int, coViewing: Int, evening: Int)? {
         guard !children.isEmpty else { return nil }
-        let weekAgo = Calendar.current.date(byAdding: .day, value: -7, to: Date()) ?? Date()
-        let recent = sessions.filter { $0.startTime >= weekAgo }
+        let (start, end) = ReportGenerator.period(for: .weekly)
+        let recent = sessions.filter { $0.overlaps(from: start, to: end) }
         guard !recent.isEmpty else { return nil }
-        let total = recent.reduce(0) { $0 + $1.durationMinutes }
-        let avg = total / 7 / max(1, children.count)
-        let co = Int(Double(recent.filter(\.coViewing).count) / Double(recent.count) * 100)
-        let evening = recent.filter { Calendar.current.component(.hour, from: $0.endTime) >= 19 }.count
+        let total = recent.reduce(0) { $0 + $1.minutes(from: start, to: end) }
+        let coMinutes = recent.filter(\.coViewing).reduce(0) { $0 + $1.minutes(from: start, to: end) }
+        let avg = Int((Double(total) / 7.0 / Double(max(1, children.count))).rounded())
+        let co = total > 0 ? Int((Double(coMinutes) / Double(total) * 100).rounded()) : 0
+        let cal = Calendar.current
+        let evening = recent.filter { s in
+            let endHour = cal.component(.hour, from: s.endTime)
+            return endHour >= 19 || endHour < 6 || !cal.isDate(s.startTime, inSameDayAs: s.endTime)
+        }.count
         return (avg, co, evening)
     }
 
@@ -325,8 +378,8 @@ struct QuickInsightsView: View {
             if let stats = weekStats {
                 HStack(spacing: 10) {
                     MiniStat(value: "\(stats.avgPerChild) dk", label: "Çocuk başı günlük ort.", color: stats.avgPerChild <= 60 ? .green : .orange)
-                    MiniStat(value: "%\(stats.coViewing)", label: "Birlikte izleme", color: stats.coViewing >= 50 ? .green : .orange)
-                    MiniStat(value: "\(stats.evening)", label: "19:00 sonrası kayıt", color: stats.evening == 0 ? .green : .orange)
+                    MiniStat(value: "%\(stats.coViewing)", label: "Birlikte izlenen süre", color: stats.coViewing >= 50 ? .green : .orange)
+                    MiniStat(value: "\(stats.evening)", label: "19:00 sonrası biten kayıt", color: stats.evening == 0 ? .green : .orange)
                 }
             }
 
@@ -429,6 +482,7 @@ struct InsightCardView: View {
             Image(systemName: "chevron.right")
                 .font(.caption)
                 .foregroundStyle(.tertiary)
+                .accessibilityHidden(true)
         }
         .padding()
         .background(Color(.systemBackground))

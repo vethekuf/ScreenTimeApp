@@ -6,15 +6,18 @@ import SwiftData
 struct ModularDataEntryView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
-    @Query private var children: [ChildProfile]
+    @Query(sort: \ChildProfile.createdAt) private var children: [ChildProfile]
     @Query(sort: \QuickTemplateModel.sortOrder) private var templates: [QuickTemplateModel]
     @Query(sort: \ScreenSession.startTime, order: .reverse) private var pastSessions: [ScreenSession]
 
     /// Sayfa olarak açıldıysa "İptal" düğmesi gösterilir ve kayıttan sonra kapanır.
     var isPresentedAsSheet: Bool = false
+    /// Açılışta seçili gelecek çocuk (ör. ana sayfada seçili olan)
+    var initialChildId: UUID? = nil
     var onFinished: (() -> Void)? = nil
 
-    @State private var selectedChild: ChildProfile?
+    @ObservedObject private var router = AppRouter.shared
+    @State private var selectedChildId: UUID?
     @State private var startTime = Date().addingTimeInterval(-30 * 60)
     @State private var endTime = Date()
     @State private var selectedCategory: ContentCategory = .tvCartoons
@@ -27,9 +30,18 @@ struct ModularDataEntryView: View {
     @State private var showAddChild = false
     @State private var showSavedAlert = false
     @State private var appliedTemplateName: String?
+    @State private var saveError: String?
 
-    private var contentAnalysisService: ContentAnalysisService {
-        ContentAnalysisService(modelContext: modelContext)
+    private var selectedChild: ChildProfile? {
+        children.first(where: { $0.id == selectedChildId })
+    }
+
+    private var validationProblem: String? {
+        SessionValidation.problem(start: startTime, end: endTime)
+    }
+
+    private var sessionRisk: RiskLevel {
+        RiskLevel.combined(category: selectedCategory, context: selectedContext, coViewing: coViewing)
     }
 
     private var durationMinutes: Int {
@@ -57,11 +69,18 @@ struct ModularDataEntryView: View {
                 }
             }
         }
-        .onAppear {
-            if selectedChild == nil { selectedChild = children.first }
+        .onAppear { syncSelection(preferred: initialChildId ?? router.selectedChildId) }
+        .onChange(of: children.map(\.id)) { _, _ in syncSelection(preferred: router.selectedChildId) }
+        .onChange(of: router.selectedChildId) { _, newValue in
+            // Ana sayfada başka çocuk seçilince, bu ekranda henüz yazı girilmediyse ona geç
+            if specificContent.isEmpty, let newValue, children.contains(where: { $0.id == newValue }) {
+                selectedChildId = newValue
+            }
         }
-        .onChange(of: children.count) { _, _ in
-            if selectedChild == nil { selectedChild = children.first }
+        .alert("Kaydedilemedi", isPresented: Binding(get: { saveError != nil }, set: { if !$0 { saveError = nil } })) {
+            Button("Tamam", role: .cancel) {}
+        } message: {
+            Text(saveError ?? "")
         }
         .sheet(isPresented: $showAddChild) {
             ChildProfileEditorView()
@@ -92,10 +111,10 @@ struct ModularDataEntryView: View {
                 }
                 .padding(.vertical, 8)
             } else {
-                Picker("Çocuk", selection: $selectedChild) {
+                Picker("Çocuk", selection: $selectedChildId) {
                     ForEach(children) { child in
-                        Text("\(child.name) (\(child.age) yaş)")
-                            .tag(child as ChildProfile?)
+                        Text("\(child.name) (\(child.ageText))")
+                            .tag(child.id as UUID?)
                     }
                 }
                 .pickerStyle(.menu)
@@ -159,14 +178,14 @@ struct ModularDataEntryView: View {
     // MARK: - Zaman
     private var timeSelectionSection: some View {
         Section {
-            DatePicker("Başlangıç", selection: $startTime, displayedComponents: [.date, .hourAndMinute])
+            DatePicker("Başlangıç", selection: $startTime, in: ...Date(), displayedComponents: [.date, .hourAndMinute])
                 .onChange(of: startTime) { _, newValue in
                     if newValue >= endTime {
                         endTime = newValue.addingTimeInterval(30 * 60)
                     }
                 }
 
-            DatePicker("Bitiş", selection: $endTime, displayedComponents: [.date, .hourAndMinute])
+            DatePicker("Bitiş", selection: $endTime, in: ...Date().addingTimeInterval(5 * 60), displayedComponents: [.date, .hourAndMinute])
                 .onChange(of: endTime) { _, newValue in
                     if newValue <= startTime {
                         startTime = newValue.addingTimeInterval(-30 * 60)
@@ -185,7 +204,14 @@ struct ModularDataEntryView: View {
                 HStack(spacing: 8) {
                     ForEach([10, 15, 20, 30, 45, 60], id: \.self) { minutes in
                         Button("\(minutes) dk") {
-                            endTime = startTime.addingTimeInterval(TimeInterval(minutes * 60))
+                            // Süre, şu ana kadar biten bir izleme olarak ayarlanır
+                            let proposedEnd = startTime.addingTimeInterval(TimeInterval(minutes * 60))
+                            if proposedEnd > Date() {
+                                endTime = Date()
+                                startTime = endTime.addingTimeInterval(-TimeInterval(minutes * 60))
+                            } else {
+                                endTime = proposedEnd
+                            }
                         }
                         .buttonStyle(.bordered)
                         .font(.caption)
@@ -196,7 +222,11 @@ struct ModularDataEntryView: View {
         } header: {
             Label("Zaman", systemImage: "clock.arrow.circlepath")
         } footer: {
-            Text("Hızlı süre düğmeleri bitiş saatini başlangıca göre ayarlar.")
+            if let validationProblem {
+                Text(validationProblem).foregroundStyle(.red)
+            } else {
+                Text("Hızlı süre düğmeleri bitiş saatini başlangıca göre ayarlar; ileri bir saate denk gelirse izleme şimdi bitmiş sayılır.")
+            }
         }
     }
 
@@ -229,8 +259,8 @@ struct ModularDataEntryView: View {
             }
 
             HStack(spacing: 6) {
-                Image(systemName: riskIcon(selectedCategory.riskLevel))
-                Text("Risk düzeyi: \(selectedCategory.riskLevel.rawValue)")
+                Image(systemName: selectedCategory.riskLevel.icon)
+                Text("İçerik riski: \(selectedCategory.riskLevel.rawValue)")
                     .font(.caption)
                 Spacer()
                 if selectedCategory.requiresCoViewing {
@@ -252,7 +282,15 @@ struct ModularDataEntryView: View {
 
     /// Önceki kayıtlardan ve sık izlenen içeriklerden öneriler
     private var suggestions: [String] {
-        let defaults = ["Niloya", "Pepee", "Rafadan Tayfa", "Kukuli", "Ege ile Gaga", "Bluey", "Sesli hikâye"]
+        let defaults: [String]
+        switch selectedCategory {
+        case .tvCartoons, .controlledNetflix, .controlledYouTubeKids:
+            defaults = ["Niloya", "Pepee", "Rafadan Tayfa", "Kukuli", "Ege ile Gaga", "Bluey"]
+        case .audiobooks:
+            defaults = ["Sesli hikâye", "Masal", "Çocuk şarkıları"]
+        default:
+            defaults = []
+        }
         var seen = Set<String>()
         var recent: [String] = []
         for session in pastSessions where session.contentCategory == selectedCategory {
@@ -291,8 +329,8 @@ struct ModularDataEntryView: View {
             .pickerStyle(.navigationLink)
 
             HStack(spacing: 6) {
-                Image(systemName: riskIcon(selectedContext.riskLevel))
-                Text("Risk düzeyi: \(selectedContext.riskLevel.rawValue)")
+                Image(systemName: sessionRisk.icon)
+                Text("Bu kaydın riski: \(sessionRisk.rawValue)")
                     .font(.caption)
                 Spacer()
                 if selectedContext.isInstrumentalUse {
@@ -301,7 +339,7 @@ struct ModularDataEntryView: View {
                         .foregroundStyle(.orange)
                 }
             }
-            .foregroundStyle(selectedContext.riskLevel.color)
+            .foregroundStyle(sessionRisk.color)
 
             if !contextGuidance.isEmpty {
                 Text(contextGuidance)
@@ -341,7 +379,7 @@ struct ModularDataEntryView: View {
         } header: {
             Label("Birlikte İzleme", systemImage: "eye.fill")
         } footer: {
-            Text("Ekrandakini çocukla konuşmak ve soru sormak, okul öncesi çocukların videodan öğrendiklerini belirgin biçimde artırır (Strouse ve ark., 2013).")
+            Text("Ekrandakini çocukla konuşmak ve soru sormak, okul öncesi çocukların videodan öğrenmesini destekler (Strouse ve ark., 2013). Birlikte izleme işaretlenince kaydın riski bir kademe düşer.")
         }
     }
 
@@ -371,7 +409,7 @@ struct ModularDataEntryView: View {
                     Spacer()
                 }
             }
-            .disabled(selectedChild == nil || specificContent.trimmingCharacters(in: .whitespaces).isEmpty || endTime <= startTime || isSaving)
+            .disabled(selectedChild == nil || specificContent.trimmingCharacters(in: .whitespaces).isEmpty || validationProblem != nil || isSaving)
             .buttonStyle(.borderedProminent)
             .listRowBackground(Color.clear)
         } footer: {
@@ -382,12 +420,13 @@ struct ModularDataEntryView: View {
     }
 
     // MARK: - Yardımcılar
-    private func riskIcon(_ level: RiskLevel) -> String {
-        switch level {
-        case .high: return "exclamationmark.triangle.fill"
-        case .medium: return "exclamationmark.circle.fill"
-        case .low: return "checkmark.circle.fill"
-        case .unknown: return "questionmark.circle.fill"
+    /// Seçili çocuk yoksa veya silindiyse tercih edilen (yoksa ilk) çocuğa geçer.
+    private func syncSelection(preferred: UUID?) {
+        if let current = selectedChildId, children.contains(where: { $0.id == current }) { return }
+        if let preferred, children.contains(where: { $0.id == preferred }) {
+            selectedChildId = preferred
+        } else {
+            selectedChildId = children.first?.id
         }
     }
 
@@ -395,7 +434,11 @@ struct ModularDataEntryView: View {
         let now = Date()
         let duration = TimeInterval(max(1, template.durationMinutes) * 60)
         if let hour = template.startHour,
-           let start = Calendar.current.date(bySettingHour: hour, minute: template.startMinute ?? 0, second: 0, of: now) {
+           var start = Calendar.current.date(bySettingHour: hour, minute: template.startMinute ?? 0, second: 0, of: now) {
+            // Saat henüz gelmediyse dünkü izleme kabul edilir
+            if start.addingTimeInterval(duration) > now {
+                start = Calendar.current.date(byAdding: .day, value: -1, to: start) ?? start
+            }
             startTime = start
             endTime = start.addingTimeInterval(duration)
         } else {
@@ -427,49 +470,36 @@ struct ModularDataEntryView: View {
     }
 
     private func saveSession() {
-        guard let child = selectedChild else { return }
+        guard let child = selectedChild, validationProblem == nil else { return }
         isSaving = true
 
-        let title = specificContent.trimmingCharacters(in: .whitespaces)
-        let category = selectedCategory
+        let title = specificContent.trimmingCharacters(in: .whitespacesAndNewlines)
         let session = ScreenSession(
             startTime: startTime,
             endTime: endTime,
-            contentCategory: category,
+            contentCategory: selectedCategory,
             specificContent: title,
             deviceType: selectedDevice,
             context: selectedContext,
             coViewing: coViewing,
-            parentNotes: parentNotes,
+            parentNotes: parentNotes.trimmingCharacters(in: .whitespacesAndNewlines),
             childId: child.id
         )
-        let age = child.age
-
-        Task {
-            let rating = await contentAnalysisService.analyzeContent(
-                category: category,
-                title: title,
-                childAge: age
-            )
-            await MainActor.run {
-                session.contentRating = rating
-                modelContext.insert(session)
-                try? modelContext.save()
-                isSaving = false
-                if isPresentedAsSheet {
-                    close()
-                } else {
-                    resetForm()
-                    showSavedAlert = true
-                }
+        modelContext.insert(session)
+        do {
+            try modelContext.save()
+            router.selectedChildId = child.id
+            isSaving = false
+            if isPresentedAsSheet {
+                close()
+            } else {
+                resetForm()
+                showSavedAlert = true
             }
+        } catch {
+            modelContext.delete(session)
+            isSaving = false
+            saveError = "İzleme kaydedilemedi: \(error.localizedDescription)"
         }
     }
-}
-
-// MARK: - Supporting Types
-struct ContentSuggestion: Identifiable {
-    let id = UUID()
-    let title: String
-    let category: ContentCategory?
 }

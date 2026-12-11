@@ -6,287 +6,317 @@ import SwiftUI
 class ReportGenerator {
     private let modelContext: ModelContext
     private let analysisEngine: AcademicAnalysisEngine
-    
+
     init(modelContext: ModelContext) {
         self.modelContext = modelContext
         self.analysisEngine = AcademicAnalysisEngine(modelContext: modelContext)
     }
-    
-    // MARK: - Generate Reports
+
+    /// Rapor dönemi takvim günleriyle hesaplanır: "Günlük" = bugün (00:00'dan şimdiye),
+    /// "Haftalık" = bugün dahil son 7 gün.
+    static func period(for type: AnalysisReport.ReportType, now: Date = Date()) -> (start: Date, end: Date) {
+        let cal = Calendar.current
+        let todayStart = cal.startOfDay(for: now)
+        let start = cal.date(byAdding: .day, value: -(type.days - 1), to: todayStart) ?? todayStart
+        return (start, now)
+    }
+
+    // MARK: - Rapor üretimi
     func generateReport(for child: ChildProfile, type: AnalysisReport.ReportType) async -> AnalysisReport {
-        let calendar = Calendar.current
-        let endDate = Date()
-        let startDate = calendar.date(byAdding: .day, value: -type.days, to: endDate)!
-        
-        let childIdValue = child.id
-        let descriptor = FetchDescriptor<ScreenSession>(
-            predicate: #Predicate { session in
-                session.childId == childIdValue &&
-                session.startTime >= startDate &&
-                session.startTime <= endDate
-            },
-            sortBy: [SortDescriptor(\.startTime, order: .reverse)]
-        )
-        
-        let sessions = (try? modelContext.fetch(descriptor)) ?? []
-        
+        let (startDate, endDate) = Self.period(for: type)
+        let sessions = fetchSessions(childId: child.id, start: startDate, end: endDate)
+
         let report = AnalysisReport(
             childId: child.id,
             periodStart: startDate,
             periodEnd: endDate,
             reportType: type
         )
-        
-        // Calculate basic metrics
-        report.totalScreenTimeMinutes = sessions.reduce(0) { $0 + $1.durationMinutes }
-        report.averageDailyMinutes = sessions.isEmpty ? 0 : Double(report.totalScreenTimeMinutes) / Double(type.days)
-        
-        // Content breakdown
+
+        // Süreler döneme düşen kısımla hesaplanır (gece yarısını geçen kayıtlar bölünür)
+        var total = 0
+        var coViewedMinutes = 0
         for session in sessions {
-            let key = session.contentCategory.shortName
-            report.contentBreakdown[key, default: 0] += session.durationMinutes
-            
-            let deviceKey = session.deviceType.displayName
-            report.deviceBreakdown[deviceKey, default: 0] += session.durationMinutes
-            
-            let contextKey = session.context.displayName
-            report.contextBreakdown[contextKey, default: 0] += 1
-            
-            let riskKey = session.riskLevel.rawValue
-            report.riskDistribution[riskKey, default: 0] += 1
+            let minutes = session.minutes(from: startDate, to: endDate)
+            total += minutes
+            if session.coViewing { coViewedMinutes += minutes }
+
+            report.contentBreakdown[session.contentCategory.shortName, default: 0] += minutes
+            report.deviceBreakdown[session.deviceType.displayName, default: 0] += minutes
+            report.contextBreakdown[session.context.displayName, default: 0] += 1
+            report.riskDistribution[session.riskLevel.rawValue, default: 0] += 1
         }
-        
-        report.coViewingRate = sessions.isEmpty ? 0 : Double(sessions.filter(\.coViewing).count) / Double(sessions.count)
+        report.totalScreenTimeMinutes = total
+
+        // Günlük ortalama: profil açılmadan önceki günler hesaba katılmaz
+        let cal = Calendar.current
+        let firstDay = max(startDate, cal.startOfDay(for: child.createdAt))
+        let elapsedDays = (cal.dateComponents([.day], from: cal.startOfDay(for: firstDay), to: cal.startOfDay(for: endDate)).day ?? 0) + 1
+        let dayCount = min(type.days, max(1, elapsedDays))
+        report.averageDailyMinutes = Double(total) / Double(dayCount)
+
+        // Birlikte izleme oranı süreye göre
+        report.coViewingRate = total > 0 ? Double(coViewedMinutes) / Double(total) : 0
         report.averageSessionDuration = sessions.isEmpty ? 0 : Double(sessions.reduce(0) { $0 + $1.durationMinutes }) / Double(sessions.count)
-        
-        // Generate academic insights
+
+        // Kayıt bazlı bulgular
         var allInsights: [AcademicInsight] = []
         var allWarnings: [Warning] = []
         var allRecommendations: [Recommendation] = []
-        
+
         for session in sessions {
             let analysis = await analysisEngine.analyzeSession(session, child: child)
             allInsights.append(contentsOf: analysis.insights)
             allWarnings.append(contentsOf: analysis.warnings)
             allRecommendations.append(contentsOf: analysis.recommendations)
         }
-        
-        // Deduplicate by title
-        report.academicInsights = deduplicateInsights(allInsights)
+
+        // Dönem bazlı uyarı: günlük sınır
+        allWarnings.insert(contentsOf: dailyLimitWarnings(child: child, sessions: sessions, start: startDate, end: endDate), at: 0)
+
+        report.academicInsights = deduplicate(allInsights, key: \.title)
         report.warnings = deduplicateWarnings(allWarnings)
-        report.recommendations = deduplicateRecommendations(allRecommendations)
-        
-        // Generate sleep correlation if HealthKit available
-        report.sleepCorrelation = await generateSleepCorrelation(child: child, periodStart: startDate, periodEnd: endDate)
-        
+        report.recommendations = deduplicate(allRecommendations, key: \.title)
+
+        report.sleepCorrelation = bedtimeSummary(child: child, sessions: sessions, start: startDate, end: endDate)
+
         return report
     }
-    
-    // MARK: - Generate All Reports
-    func generateAllReports(for child: ChildProfile) async -> [AnalysisReport] {
-        var reports: [AnalysisReport] = []
-        for type in AnalysisReport.ReportType.allCases {
-            let report = await generateReport(for: child, type: type)
-            reports.append(report)
+
+    // MARK: - Günlük sınır
+    private func dailyLimitWarnings(child: ChildProfile, sessions: [ScreenSession], start: Date, end: Date) -> [Warning] {
+        guard !sessions.isEmpty else { return [] }
+        let cal = Calendar.current
+        let limit = child.effectiveDailyLimit
+        var exceededDays = 0
+        var worst = 0
+        var day = cal.startOfDay(for: start)
+        while day < end {
+            let next = cal.date(byAdding: .day, value: 1, to: day) ?? end
+            let minutes = sessions.reduce(0) { $0 + $1.minutes(from: day, to: min(next, end)) }
+            if limit == 0 ? minutes > 0 : minutes > limit {
+                exceededDays += 1
+                worst = max(worst, minutes)
+            }
+            day = next
         }
-        return reports
+        guard exceededDays > 0 else { return [] }
+
+        if child.age < 2 {
+            return [Warning(
+                title: "2 Yaş Altında Ekran",
+                message: "\(exceededDays) gün ekran kaydı var. 2 yaş altında görüntülü görüşme dışında ekran önerilmez.",
+                severity: .warning,
+                relatedSessions: sessions.map(\.id),
+                academicBasis: "AAP (2016) Media and Young Minds; DSÖ (2019) 5 yaş altı kılavuzu",
+                suggestedAction: "Ekran yerine birlikte kitap bakma, şarkı ve oyunla zaman geçirin; görüntülü görüşmeyi birlikte yapın."
+            )]
+        }
+
+        let source = child.guidelineMaxMinutes != nil && child.dailyLimitMinutes > limit
+            ? "önerilen üst sınır (\(limit) dk)"
+            : "belirlediğiniz günlük limit (\(limit) dk)"
+        return [Warning(
+            title: "Günlük Sınır Aşıldı",
+            message: "\(exceededDays) gün \(source) aşıldı. En yüksek gün: \(worst) dk.",
+            severity: exceededDays >= 3 ? .critical : .warning,
+            relatedSessions: sessions.map(\.id),
+            academicBasis: "AAP (2016) Media and Young Minds; DSÖ (2019) 5 yaş altı kılavuzu",
+            suggestedAction: "Günün ekran zamanını önceden planlayın (ör. tek bölüm) ve bitişten önce haber verin."
+        )]
     }
-    
-    // MARK: - Sleep Correlation (placeholder for HealthKit integration)
-    private func generateSleepCorrelation(child: ChildProfile, periodStart: Date, periodEnd: Date) async -> SleepCorrelationData? {
-        // In a real app, this would query HealthKit for sleep data
-        // For now, return mock data based on session patterns
-        
-        let sessions = fetchSessionsInPeriod(childId: child.id, start: periodStart, end: periodEnd)
-        let eveningSessions = sessions.filter { session in
-            let hour = Calendar.current.component(.hour, from: session.startTime)
-            return hour >= 18
+
+    // MARK: - Yatış saati özeti
+    /// Uyku ölçülmez; yalnızca kayıtlardan yatış saatine yakın ekran süresi hesaplanır.
+    private func bedtimeSummary(child: ChildProfile, sessions: [ScreenSession], start: Date, end: Date) -> SleepCorrelationData? {
+        guard !sessions.isEmpty else { return nil }
+        let cal = Calendar.current
+        let bedMinute = child.bedtimeMinuteOfDay
+        let wakeComps = cal.dateComponents([.hour, .minute], from: child.wakeTime)
+        let wakeMinute = (wakeComps.hour ?? 7) * 60 + (wakeComps.minute ?? 0)
+
+        var beforeBed = 0
+        var afterBed = 0
+        // Bir gün önceden başla: önceki gecenin yatış sonrası da sayılsın
+        var day = cal.date(byAdding: .day, value: -1, to: cal.startOfDay(for: start)) ?? start
+        while day < end {
+            let bed = day.addingTimeInterval(TimeInterval(bedMinute * 60))
+            let nextDay = cal.date(byAdding: .day, value: 1, to: day) ?? day
+            var wake = nextDay.addingTimeInterval(TimeInterval(wakeMinute * 60))
+            if wake <= bed { wake = bed.addingTimeInterval(8 * 3600) }
+            let windowStart = max(bed.addingTimeInterval(-3600), start)
+            for session in sessions {
+                beforeBed += session.minutes(from: windowStart, to: min(bed, end))
+                afterBed += session.minutes(from: max(bed, start), to: min(wake, end))
+            }
+            day = nextDay
         }
-        
-        let avgEveningScreenTime = eveningSessions.isEmpty ? 0 : eveningSessions.reduce(0) { $0 + $1.durationMinutes } / eveningSessions.count
-        let bedtimeHour = Calendar.current.component(.hour, from: child.bedtime)
-        let screenBeforeBed = eveningSessions.filter { session in
-            let hour = Calendar.current.component(.hour, from: session.startTime)
-            return hour >= bedtimeHour - 2
-        }.reduce(0) { $0 + $1.durationMinutes }
-        
-        var correlation = "Yok"
-        var notes = ""
-        
-        if screenBeforeBed > 0 {
-            correlation = "Negatif"
-            notes = "Yatmadan 2 saat içinde \(screenBeforeBed) dk ekran. Melatonin baskılama riski (Hartstein 2022: %85 baskılama)."
-        } else if eveningSessions.isEmpty {
-            correlation = "Pozitif"
-            notes = "Akşam ekranı yok. Uyku hijyeni iyi."
+
+        var sleepPlan = wakeMinute - bedMinute
+        if sleepPlan <= 0 { sleepPlan += 1440 }
+
+        let status: String
+        var notes: String
+        if afterBed > 0 {
+            status = "Yatıştan sonra ekran var"
+            notes = "Yatış saatinden sonra toplam \(afterBed) dk ekran kaydı var."
+        } else if beforeBed > 0 {
+            status = "Yatmadan önceki saatte ekran var"
+            notes = "Yatış saatinden önceki son 1 saatte toplam \(beforeBed) dk ekran kaydı var."
+        } else {
+            status = "Yatmadan önceki saat ekransız"
+            notes = "Bu dönemde yatış saatinden önceki son 1 saatte ekran kaydı yok."
         }
-        
+        notes += " Okul öncesi çocuklar akşam ışığına duyarlıdır; ekranı yatmadan en az 1 saat önce bitirmek önerilir (Hartstein ve ark., 2022). Bu bölüm uykuyu ölçmez, yalnızca kayıtlarınıza dayanır."
+
         return SleepCorrelationData(
             averageBedtime: child.bedtime,
             averageWakeTime: child.wakeTime,
-            averageSleepDurationMinutes: 600, // 10 hours placeholder
-            screenTimeBeforeBedMinutes: screenBeforeBed,
-            correlation: correlation,
+            averageSleepDurationMinutes: sleepPlan,
+            screenTimeBeforeBedMinutes: beforeBed + afterBed,
+            correlation: status,
             notes: notes
         )
     }
-    
-    // MARK: - Format Report for Notification
-    func formatReportForNotification(_ report: AnalysisReport, childName: String) -> String {
-        var message = "📊 \(childName) - \(report.reportType.rawValue) Raporu\n\n"
-        
-        message += "⏱ Toplam: \(report.totalScreenTimeMinutes) dk | Günlük ort: \(String(format: "%.0f", report.averageDailyMinutes)) dk\n"
-        message += "👁 Birlikte izleme: %\(Int(report.coViewingRate * 100))\n\n"
-        
-        // Top content
-        let sortedContent = report.contentBreakdown.sorted { $0.value > $1.value }
-        if let top = sortedContent.first {
-            message += "📺 En çok: \(top.key) (\(top.value) dk)\n"
-        }
-        
-        // Risk distribution
-        let highRisk = report.riskDistribution["Yüksek", default: 0]
-        if highRisk > 0 {
-            message += "⚠️ Yüksek riskli oturum: \(highRisk)\n"
-        }
-        
-        // Top warning
-        if let topWarning = report.warnings.first {
-            message += "\n⚠️ \(topWarning.title): \(topWarning.message.prefix(100))..."
-        }
-        
-        // Top recommendation
-        if let topRec = report.recommendations.first {
-            message += "\n💡 Öneri: \(topRec.title) - \(topRec.description.prefix(80))..."
-        }
-        
-        return message
-    }
-    
-    // MARK: - Format Detailed Report for UI
+
+    // MARK: - Paylaşım metni (düz yazı)
     func formatDetailedReport(_ report: AnalysisReport, child: ChildProfile) -> String {
-        var output = """
-        # \(child.name) - \(report.reportType.rawValue) Analiz Raporu
-        **Dönem:** \(formatDate(report.periodStart)) - \(formatDate(report.periodEnd))
-        
-        ## 📊 Genel Özet
-        - **Toplam Ekran Süresi:** \(report.totalScreenTimeMinutes) dakika
-        - **Günlük Ortalama:** \(String(format: "%.0f", report.averageDailyMinutes)) dakika
-        - **Ortalama Oturum Süresi:** \(String(format: "%.0f", report.averageSessionDuration)) dakika
-        - **Birlikte İzleme Oranı:** %\(Int(report.coViewingRate * 100))
-        
-        ## 📺 İçerik Dağılımı
-        """
-        
-        let sortedContent = report.contentBreakdown.sorted { $0.value > $1.value }
-        for (category, minutes) in sortedContent {
-            let percentage = report.totalScreenTimeMinutes > 0 ? Double(minutes) / Double(report.totalScreenTimeMinutes) * 100 : 0
-            output += "- **\(category):** \(minutes) dk (%\(String(format: "%.0f", percentage)))\n"
+        var lines: [String] = []
+        lines.append("\(child.name) - \(report.reportType.displayTitle) Ekran Raporu")
+        lines.append("Dönem: \(formatDate(report.periodStart)) - \(formatDate(report.periodEnd))")
+        lines.append("")
+        lines.append("GENEL ÖZET")
+        lines.append("Toplam ekran süresi: \(report.totalScreenTimeMinutes) dk")
+        lines.append("Günlük ortalama: \(Int(report.averageDailyMinutes.rounded())) dk")
+        lines.append("İzleme sayısı: \(report.sessionCount)")
+        lines.append("Ortalama izleme süresi: \(Int(report.averageSessionDuration.rounded())) dk")
+        lines.append("Birlikte izlenen süre oranı: %\(Int((report.coViewingRate * 100).rounded()))")
+
+        if !report.contentBreakdown.isEmpty {
+            lines.append("")
+            lines.append("İÇERİK DAĞILIMI")
+            for (category, minutes) in report.contentBreakdown.sorted(by: { $0.value > $1.value }) {
+                let pct = report.totalScreenTimeMinutes > 0 ? Int((Double(minutes) / Double(report.totalScreenTimeMinutes) * 100).rounded()) : 0
+                lines.append("- \(category): \(minutes) dk (%\(pct))")
+            }
         }
-        
-        output += "\n## 📱 Cihaz Dağılımı\n"
-        for (device, minutes) in report.deviceBreakdown.sorted(by: { $0.value > $1.value }) {
-            output += "- **\(device):** \(minutes) dk\n"
+
+        if !report.deviceBreakdown.isEmpty {
+            lines.append("")
+            lines.append("CİHAZ DAĞILIMI")
+            for (device, minutes) in report.deviceBreakdown.sorted(by: { $0.value > $1.value }) {
+                lines.append("- \(device): \(minutes) dk")
+            }
         }
-        
-        output += "\n## 🎯 Bağlam Dağılımı\n"
-        for (context, count) in report.contextBreakdown.sorted(by: { $0.value > $1.value }) {
-            output += "- **\(context):** \(count) oturum\n"
+
+        if !report.riskDistribution.isEmpty {
+            lines.append("")
+            lines.append("RİSK DAĞILIMI")
+            for (risk, count) in report.riskDistribution.sorted(by: { $0.value > $1.value }) {
+                lines.append("- \(risk): \(count) izleme")
+            }
         }
-        
-        output += "\n## ⚠️ Risk Dağılımı\n"
-        for (risk, count) in report.riskDistribution.sorted(by: { $0.value > $1.value }) {
-            let emoji = risk == "Yüksek" ? "🔴" : risk == "Orta" ? "🟠" : risk == "Düşük" ? "🟢" : "⚪️"
-            output += "- \(emoji) **\(risk):** \(count) oturum\n"
-        }
-        
+
         if let sleep = report.sleepCorrelation {
-            output += """
-            
-            ## 😴 Uyku Korelasyonu
-            - **Ortalama Yatış:** \(formatTime(sleep.averageBedtime))
-            - **Ortalama Uyanış:** \(formatTime(sleep.averageWakeTime))
-            - **Yatmadan Önce Ekran:** \(sleep.screenTimeBeforeBedMinutes) dk
-            - **Korelasyon:** \(sleep.correlation)
-            - **Not:** \(sleep.notes)
-            """
+            lines.append("")
+            lines.append("YATIŞ SAATİ")
+            lines.append("Planlanan yatış: \(formatTime(sleep.averageBedtime)), uyanış: \(formatTime(sleep.averageWakeTime))")
+            lines.append("Durum: \(sleep.correlation)")
+            lines.append(sleep.notes)
         }
-        
+
         if !report.warnings.isEmpty {
-            output += "\n## ⚠️ Uyarılar\n"
+            lines.append("")
+            lines.append("UYARILAR")
             for warning in report.warnings.prefix(5) {
-                output += "- **\(warning.title):** \(warning.message)\n  _Kaynak: \(warning.academicBasis)_\n  💡 \(warning.suggestedAction)\n\n"
+                lines.append("- \(warning.title): \(warning.message)")
+                lines.append("  Öneri: \(warning.suggestedAction)")
+                lines.append("  Kaynak: \(warning.academicBasis)")
             }
         }
-        
+
         if !report.recommendations.isEmpty {
-            output += "\n## 💡 Öneriler\n"
+            lines.append("")
+            lines.append("ÖNERİLER")
             for rec in report.recommendations.prefix(5) {
-                let priorityEmoji = rec.priority == .critical ? "🔴" : rec.priority == .high ? "🟠" : rec.priority == .medium ? "🟡" : "🟢"
-                output += "- \(priorityEmoji) **\(rec.title)** (\(rec.priority.rawValue)): \(rec.description)\n"
+                lines.append("- \(rec.title): \(rec.description)")
                 for action in rec.actionItems {
-                    output += "  - \(action)\n"
+                    lines.append("  • \(action)")
                 }
-                output += "\n"
             }
         }
-        
+
         if !report.academicInsights.isEmpty {
-            output += "\n## 🎓 Akademik Bulgular\n"
-            for insight in report.academicInsights.prefix(3) {
-                output += "- **\(insight.title):** \(insight.description)\n  _Kaynak: \(insight.citation)_\n  💡 \(insight.actionableAdvice)\n\n"
+            lines.append("")
+            lines.append("BİLİMSEL BULGULAR")
+            for insight in report.academicInsights.prefix(5) {
+                lines.append("- \(insight.title): \(insight.description)")
+                lines.append("  Kaynak: \(insight.citation)")
             }
         }
-        
-        return output
+
+        lines.append("")
+        lines.append("Bu rapor ebeveynin girdiği kayıtlara dayanır; tıbbi değerlendirme yerine geçmez.")
+        return lines.joined(separator: "\n")
     }
-    
-    // MARK: - Helpers
-    private func deduplicateInsights(_ insights: [AcademicInsight]) -> [AcademicInsight] {
-        var seen = Set<String>()
-        return insights.filter { insight in
-            if seen.contains(insight.title) { return false }
-            seen.insert(insight.title)
-            return true
-        }
-    }
-    
-    private func deduplicateWarnings(_ warnings: [Warning]) -> [Warning] {
-        var seen = Set<String>()
-        return warnings.filter { warning in
-            if seen.contains(warning.title) { return false }
-            seen.insert(warning.title)
-            return true
-        }
-    }
-    
-    private func deduplicateRecommendations(_ recs: [Recommendation]) -> [Recommendation] {
-        var seen = Set<String>()
-        return recs.filter { rec in
-            if seen.contains(rec.title) { return false }
-            seen.insert(rec.title)
-            return true
-        }
-    }
-    
-    private func fetchSessionsInPeriod(childId: UUID, start: Date, end: Date) -> [ScreenSession] {
+
+    // MARK: - Yardımcılar
+    private func fetchSessions(childId: UUID, start: Date, end: Date) -> [ScreenSession] {
         let descriptor = FetchDescriptor<ScreenSession>(
             predicate: #Predicate { session in
                 session.childId == childId &&
-                session.startTime >= start &&
-                session.startTime <= end
-            }
+                session.startTime < end &&
+                session.endTime > start
+            },
+            sortBy: [SortDescriptor(\.startTime, order: .reverse)]
         )
         return (try? modelContext.fetch(descriptor)) ?? []
     }
-    
+
+    private func deduplicate<T>(_ items: [T], key: KeyPath<T, String>) -> [T] {
+        var seen = Set<String>()
+        return items.filter { seen.insert($0[keyPath: key]).inserted }
+    }
+
+    /// Aynı başlıklı uyarılar birleştirilir ve kaç kez görüldüğü eklenir.
+    private func deduplicateWarnings(_ warnings: [Warning]) -> [Warning] {
+        var order: [String] = []
+        var grouped: [String: [Warning]] = [:]
+        for warning in warnings {
+            if grouped[warning.title] == nil { order.append(warning.title) }
+            grouped[warning.title, default: []].append(warning)
+        }
+        let merged: [Warning] = order.compactMap { title in
+            guard let group = grouped[title], let first = group.first else { return nil }
+            if group.count == 1 { return first }
+            let worst = group.map(\.severity).max { severityRank($0) < severityRank($1) } ?? first.severity
+            return Warning(
+                title: first.title,
+                message: first.message + " (Bu dönemde \(group.count) kayıtta görüldü.)",
+                severity: worst,
+                relatedSessions: group.flatMap(\.relatedSessions),
+                academicBasis: first.academicBasis,
+                suggestedAction: first.suggestedAction
+            )
+        }
+        return merged.sorted { severityRank($0.severity) > severityRank($1.severity) }
+    }
+
+    private func severityRank(_ severity: Warning.Severity) -> Int {
+        switch severity {
+        case .info: return 0
+        case .warning: return 1
+        case .critical: return 2
+        }
+    }
+
     private func formatDate(_ date: Date) -> String {
         let formatter = DateFormatter()
         formatter.dateStyle = .medium
         formatter.locale = Locale(identifier: "tr_TR")
         return formatter.string(from: date)
     }
-    
+
     private func formatTime(_ date: Date) -> String {
         let formatter = DateFormatter()
         formatter.timeStyle = .short

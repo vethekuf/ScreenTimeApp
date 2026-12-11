@@ -1,9 +1,13 @@
 import SwiftUI
 import SwiftData
-import BackgroundTasks
+import UserNotifications
 
 @main
 struct ScreenTimeApp: App {
+    /// Veri deposu açılamazsa uygulama çökmesin diye geçici (bellekte) depoya geçilir
+    /// ve kullanıcıya bilgi verilir. Kayıtlı veriler silinmez.
+    static var storeLoadError: String?
+
     var sharedModelContainer: ModelContainer = {
         let schema = Schema([
             ScreenSession.self,
@@ -16,20 +20,27 @@ struct ScreenTimeApp: App {
             QuickTemplateModel.self,
         ])
         let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
-        
+
         do {
             return try ModelContainer(for: schema, configurations: [modelConfiguration])
         } catch {
-            fatalError("Could not create ModelContainer: \(error)")
+            print("Veri deposu açılamadı: \(error)")
+            ScreenTimeApp.storeLoadError = error.localizedDescription
+            let memory = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+            do {
+                return try ModelContainer(for: schema, configurations: [memory])
+            } catch {
+                fatalError("Geçici veri deposu da oluşturulamadı: \(error)")
+            }
         }
     }()
-    
-    init() {
-        registerBackgroundTasks()
-    }
-    
+
     @StateObject private var appSettings = AppSettingsManager()
-    
+
+    init() {
+        UNUserNotificationCenter.current().delegate = NotificationDelegate.shared
+    }
+
     var body: some Scene {
         WindowGroup {
             ContentView()
@@ -39,80 +50,46 @@ struct ScreenTimeApp: App {
         }
         .modelContainer(sharedModelContainer)
     }
-    
-    private func registerBackgroundTasks() {
-        BGTaskScheduler.shared.register(forTaskWithIdentifier: "com.screentime.analiz.sync", using: nil) { task in
-            self.handleSync(task as! BGAppRefreshTask)
-        }
-        
-        BGTaskScheduler.shared.register(forTaskWithIdentifier: "com.screentime.analiz.dailyreport", using: nil) { task in
-            self.handleDailyReport(task as! BGAppRefreshTask)
-        }
-    }
-    
-    private func handleSync(_ task: BGAppRefreshTask) {
-        task.expirationHandler = {
-            // Cancel sync if needed
-        }
-        
-        Task { @MainActor in
-            let syncEngine = SyncEngine(modelContext: sharedModelContainer.mainContext)
-            await syncEngine.syncIfNeeded()
-            scheduleSync()
-            task.setTaskCompleted(success: true)
-        }
-    }
-    
-    private func handleDailyReport(_ task: BGAppRefreshTask) {
-        task.expirationHandler = {
-            // Cancel report generation if needed
-        }
-        
-        Task { @MainActor in
-            // Generate daily reports for all children
-            await generateDailyReports()
-            scheduleDailyReport()
-            task.setTaskCompleted(success: true)
-        }
-    }
-    
-    private func scheduleSync() {
-        let request = BGAppRefreshTaskRequest(identifier: "com.screentime.analiz.sync")
-        request.earliestBeginDate = Date(timeIntervalSinceNow: 15 * 60) // 15 minutes
-        try? BGTaskScheduler.shared.submit(request)
-    }
-    
-    private func scheduleDailyReport() {
-        let request = BGAppRefreshTaskRequest(identifier: "com.screentime.analiz.dailyreport")
-        var components = DateComponents()
-        components.hour = 21
-        components.minute = 0
-        request.earliestBeginDate = Calendar.current.nextDate(after: Date(), matching: components, matchingPolicy: .nextTime)!
-        try? BGTaskScheduler.shared.submit(request)
-    }
-    
-    @MainActor
-    private func generateDailyReports() async {
-        let modelContainer = sharedModelContainer
-        let context = ModelContext(modelContainer)
-        
-        let childDescriptor = FetchDescriptor<ChildProfile>()
-        let children = (try? context.fetch(childDescriptor)) ?? []
-        
-        for child in children {
-            let reportGenerator = ReportGenerator(modelContext: context)
-            let report = await reportGenerator.generateReport(for: child, type: .daily)
-            context.insert(report)
-        }
-        
-        try? context.save()
-    }
 }
 
-@MainActor
-class AppSettingsManager: ObservableObject {
-    @AppStorage("themeMode") var themeMode: String = "system"
-    
+/// Uygulama ayarlarının tek kaynağı. Değerler cihazda (UserDefaults) saklanır.
+final class AppSettingsManager: ObservableObject {
+    private let defaults = UserDefaults.standard
+
+    @Published var themeMode: String { didSet { defaults.set(themeMode, forKey: Keys.themeMode) } }
+    @Published var notificationsEnabled: Bool { didSet { defaults.set(notificationsEnabled, forKey: Keys.notificationsEnabled) } }
+    @Published var dailySummaryReminder: Bool { didSet { defaults.set(dailySummaryReminder, forKey: Keys.dailySummary) } }
+    @Published var weeklySummaryReminder: Bool { didSet { defaults.set(weeklySummaryReminder, forKey: Keys.weeklySummary) } }
+    @Published var morningTipReminder: Bool { didSet { defaults.set(morningTipReminder, forKey: Keys.morningTip) } }
+    @Published var bedtimeWarnings: Bool { didSet { defaults.set(bedtimeWarnings, forKey: Keys.bedtime) } }
+
+    enum Keys {
+        static let themeMode = "themeMode"
+        static let notificationsEnabled = "notificationsEnabled"
+        static let dailySummary = "notif.dailySummary"
+        static let weeklySummary = "notif.weeklySummary"
+        static let morningTip = "notif.morningTip"
+        static let bedtime = "bedtimeWarnings"
+
+        /// "Tüm Verileri Temizle" ile silinen cihaz anahtarları
+        static let allResettable = [
+            themeMode, notificationsEnabled, dailySummary, weeklySummary, morningTip, bedtime,
+            "launchTip.shownIDs", "launchTip.lastID", "deviceGuide.completed", "quickTemplates.seeded.v1",
+            // eski sürümlerden kalan anahtarlar
+            "language", "dailyReportTime", "weeklyReportDay", "autoAnalysisEnabled",
+            "coViewingReminders", "instrumentalUseWarnings", "siblingConflictAlerts"
+        ]
+    }
+
+    init() {
+        themeMode = defaults.string(forKey: Keys.themeMode) ?? "system"
+        notificationsEnabled = defaults.object(forKey: Keys.notificationsEnabled) as? Bool ?? true
+        dailySummaryReminder = defaults.object(forKey: Keys.dailySummary) as? Bool ?? true
+        weeklySummaryReminder = defaults.object(forKey: Keys.weeklySummary) as? Bool ?? true
+        morningTipReminder = defaults.object(forKey: Keys.morningTip) as? Bool ?? true
+        bedtimeWarnings = defaults.object(forKey: Keys.bedtime) as? Bool ?? true
+    }
+
     /// "light" / "dark" / "system" değerlerinden SwiftUI renk şemasına çevirir
     var colorScheme: ColorScheme? {
         switch themeMode {
@@ -121,13 +98,25 @@ class AppSettingsManager: ObservableObject {
         default: return nil
         }
     }
-    @AppStorage("language") var language: String = "tr"
-    @AppStorage("notificationsEnabled") var notificationsEnabled: Bool = true
-    @AppStorage("dailyReportTime") var dailyReportTime: Double = Date().timeIntervalSince1970
-    @AppStorage("weeklyReportDay") var weeklyReportDay: Int = 1
-    @AppStorage("autoAnalysisEnabled") var autoAnalysisEnabled: Bool = true
-    @AppStorage("coViewingReminders") var coViewingReminders: Bool = true
-    @AppStorage("bedtimeWarnings") var bedtimeWarnings: Bool = true
-    @AppStorage("instrumentalUseWarnings") var instrumentalUseWarnings: Bool = true
-    @AppStorage("siblingConflictAlerts") var siblingConflictAlerts: Bool = true
+
+    var notificationPreferences: NotificationPreferences {
+        NotificationPreferences(
+            enabled: notificationsEnabled,
+            dailySummary: dailySummaryReminder,
+            weeklySummary: weeklySummaryReminder,
+            morningTip: morningTipReminder,
+            bedtime: bedtimeWarnings
+        )
+    }
+
+    /// Tüm tercihleri varsayılana döndürür ve cihazdaki uygulama anahtarlarını siler.
+    func resetAll() {
+        for key in Keys.allResettable { defaults.removeObject(forKey: key) }
+        themeMode = "system"
+        notificationsEnabled = true
+        dailySummaryReminder = true
+        weeklySummaryReminder = true
+        morningTipReminder = true
+        bedtimeWarnings = true
+    }
 }

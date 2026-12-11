@@ -84,7 +84,7 @@ enum GeneralInsights {
         GeneralInsight(id: "GI-04", topic: .limits, title: "Arka plan TV'yi kapatın",
                        body: "Kimse izlemese de açık kalan televizyon, çocuğun oyununu böler ve evdeki konuşmayı azaltır.",
                        action: "İzlenmeyen televizyonu kapatma alışkanlığı edinin.",
-                       source: "Kirkorian ve ark., 2009 · Child Development", doi: "10.1111/j.1467-8624.2009.01337.x", evidence: .strong),
+                       source: "Schmidt ve ark., 2008 · Child Development; Kirkorian ve ark., 2009 · Child Development", doi: "10.1111/j.1467-8624.2008.01180.x", evidence: .strong),
         // Uyku
         GeneralInsight(id: "GI-05", topic: .sleep, title: "Yatmadan 1 saat önce ekranı kapatın",
                        body: "Okul öncesi çocuklar akşam ışığına çok duyarlıdır; yatmadan önceki parlak ışık, uyku hormonu melatonini belirgin biçimde baskılar.",

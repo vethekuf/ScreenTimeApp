@@ -7,6 +7,7 @@ struct QuickTemplatesSettingsView: View {
     @Query(sort: \QuickTemplateModel.sortOrder) private var templates: [QuickTemplateModel]
     @State private var editing: QuickTemplateModel?
     @State private var showNew = false
+    @State private var pendingDelete: [QuickTemplateModel] = []
     @State private var showRestoreConfirm = false
 
     var body: some View {
@@ -38,10 +39,11 @@ struct QuickTemplatesSettingsView: View {
                                 Image(systemName: "chevron.right")
                                     .font(.caption)
                                     .foregroundStyle(.tertiary)
+                                    .accessibilityHidden(true)
                             }
                         }
                     }
-                    .onDelete(perform: delete)
+                    .onDelete { offsets in pendingDelete = offsets.map { templates[$0] } }
                     .onMove(perform: move)
                 }
             } footer: {
@@ -70,22 +72,38 @@ struct QuickTemplatesSettingsView: View {
         }
         .environment(\.locale, Locale(identifier: "tr_TR"))
         .sheet(item: $editing) { template in
-            QuickTemplateEditorView(template: template, nextSortOrder: templates.count)
+            QuickTemplateEditorView(template: template, nextSortOrder: nextSortOrder)
         }
         .sheet(isPresented: $showNew) {
-            QuickTemplateEditorView(template: nil, nextSortOrder: templates.count)
+            QuickTemplateEditorView(template: nil, nextSortOrder: nextSortOrder)
         }
         .confirmationDialog("Örnek şablonlar eklensin mi?", isPresented: $showRestoreConfirm, titleVisibility: .visible) {
             Button("Örnekleri Ekle") { restoreDefaults() }
             Button("Vazgeç", role: .cancel) {}
         } message: {
-            Text("Mevcut şablonlarınız silinmez; dört örnek şablon listenin sonuna eklenir.")
+            Text(missingSampleCount == 0
+                 ? "Örnek şablonların hepsi zaten listede."
+                 : "Mevcut şablonlarınız silinmez; listede olmayan \(missingSampleCount) örnek şablon sona eklenir.")
+        }
+        .confirmationDialog("Şablon silinsin mi?", isPresented: Binding(get: { !pendingDelete.isEmpty }, set: { if !$0 { pendingDelete = [] } }), titleVisibility: .visible) {
+            Button("Sil", role: .destructive) {
+                pendingDelete.forEach { modelContext.delete($0) }
+                pendingDelete = []
+                try? modelContext.save()
+            }
+            Button("Vazgeç", role: .cancel) { pendingDelete = [] }
+        } message: {
+            Text(pendingDelete.map(\.name).joined(separator: ", "))
         }
     }
 
-    private func delete(at offsets: IndexSet) {
-        for index in offsets { modelContext.delete(templates[index]) }
-        try? modelContext.save()
+    private var nextSortOrder: Int {
+        (templates.map(\.sortOrder).max() ?? -1) + 1
+    }
+
+    private var missingSampleCount: Int {
+        let names = Set(templates.map { $0.name.lowercased() })
+        return QuickTemplateModel.sampleTemplates().filter { !names.contains($0.name.lowercased()) }.count
     }
 
     private func move(from source: IndexSet, to destination: Int) {
@@ -96,23 +114,17 @@ struct QuickTemplatesSettingsView: View {
     }
 
     private func restoreDefaults() {
-        UserDefaults.standard.set(false, forKey: "quickTemplates.seeded.v1")
-        let start = templates.count
-        let samples: [QuickTemplateModel] = [
-            QuickTemplateModel(name: "Akşam Çizgi Filmi", icon: "sunset.fill", category: .tvCartoons, context: .regularRoutine, device: .tv, durationMinutes: 30, startHour: 17, startMinute: 45, coViewing: true, contentTitle: "Akşam çizgi filmi"),
-            QuickTemplateModel(name: "Yemek Hazırlarken", icon: "frying.pan.fill", category: .controlledYouTubeKids, context: .parentBusyCooking, device: .iPad, durationMinutes: 20, coViewing: false, contentTitle: "YouTube Kids (onaylı içerik)"),
-            QuickTemplateModel(name: "Sesli Hikâye", icon: "book.fill", category: .audiobooks, context: .regularRoutine, device: .iPhone, durationMinutes: 15, coViewing: false, contentTitle: "Sesli hikâye"),
-            QuickTemplateModel(name: "Hafta Sonu Sabahı", icon: "sunrise.fill", category: .tvCartoons, context: .weekendMorning, device: .tv, durationMinutes: 40, startHour: 8, startMinute: 0, coViewing: true, contentTitle: "Hafta sonu çizgi filmi"),
-        ]
-        for (i, sample) in samples.enumerated() {
-            sample.sortOrder = start + i
+        let names = Set(templates.map { $0.name.lowercased() })
+        var order = nextSortOrder
+        for sample in QuickTemplateModel.sampleTemplates() where !names.contains(sample.name.lowercased()) {
+            sample.sortOrder = order
+            order += 1
             modelContext.insert(sample)
         }
         try? modelContext.save()
         UserDefaults.standard.set(true, forKey: "quickTemplates.seeded.v1")
     }
 }
-
 /// Tek bir şablonu ekleme / düzenleme formu
 struct QuickTemplateEditorView: View {
     @Environment(\.modelContext) private var modelContext

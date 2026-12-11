@@ -4,10 +4,10 @@ import SwiftData
 struct ChildProfileEditorView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
-    @Query private var children: [ChildProfile]
-    
+    @Query(sort: \ChildProfile.createdAt) private var children: [ChildProfile]
+
     @State private var name = ""
-    @State private var birthDate = Date()
+    @State private var birthDate = Calendar.current.date(byAdding: .year, value: -3, to: Date()) ?? Date()
     @State private var gender = "Kız"
     @State private var dailyLimitMinutes = 30
     @State private var bedtime = Calendar.current.date(bySettingHour: 20, minute: 30, second: 0, of: Date()) ?? Date()
@@ -15,26 +15,56 @@ struct ChildProfileEditorView: View {
     @State private var temperament: TemperamentType = .balanced
     @State private var selectedAvatar = "person.circle.fill"
     @State private var editingChild: ChildProfile?
+    @State private var showDuplicateWarning = false
+    @State private var saveError: String?
 
     init(child: ChildProfile? = nil) {
         _editingChild = State(initialValue: child)
     }
-    
+
     let avatars = [
         "person.circle.fill", "heart.circle.fill", "star.circle.fill",
         "moon.circle.fill", "sun.max.circle.fill", "cloud.circle.fill",
         "leaf.circle.fill", "flame.circle.fill", "bolt.circle.fill",
         "hare.fill", "tortoise.fill", "bird.fill"
     ]
-    
+
+    private let avatarNames: [String: String] = [
+        "person.circle.fill": "Kişi", "heart.circle.fill": "Kalp", "star.circle.fill": "Yıldız",
+        "moon.circle.fill": "Ay", "sun.max.circle.fill": "Güneş", "cloud.circle.fill": "Bulut",
+        "leaf.circle.fill": "Yaprak", "flame.circle.fill": "Alev", "bolt.circle.fill": "Şimşek",
+        "hare.fill": "Tavşan", "tortoise.fill": "Kaplumbağa", "bird.fill": "Kuş"
+    ]
+
     var isEditing: Bool {
         editingChild != nil
     }
-    
+
+    private var trimmedName: String {
+        name.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// 0-18 yaş arası doğum tarihi seçilebilir
+    private var birthRange: ClosedRange<Date> {
+        let now = Date()
+        let oldest = Calendar.current.date(byAdding: .year, value: -18, to: now) ?? now
+        return oldest...now
+    }
+
+    private var hasDuplicateName: Bool {
+        children.contains { other in
+            other.id != editingChild?.id &&
+            other.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == trimmedName.lowercased()
+        }
+    }
+
+    private var previewAge: Int {
+        max(0, Calendar.current.dateComponents([.year], from: birthDate, to: Date()).year ?? 0)
+    }
+
     var body: some View {
         NavigationStack {
             Form {
-                // Avatar Selection
                 Section {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 16) {
@@ -43,7 +73,7 @@ struct ChildProfileEditorView: View {
                                     selectedAvatar = avatar
                                 } label: {
                                     Image(systemName: avatar)
-                                        .font(.system(size: 40))
+                                        .font(.largeTitle)
                                         .foregroundStyle(selectedAvatar == avatar ? Color.white : Color.blue)
                                         .frame(width: 70, height: 70)
                                         .background(
@@ -52,6 +82,8 @@ struct ChildProfileEditorView: View {
                                         )
                                 }
                                 .buttonStyle(.plain)
+                                .accessibilityLabel(avatarNames[avatar] ?? "Simge")
+                                .accessibilityAddTraits(selectedAvatar == avatar ? .isSelected : [])
                             }
                         }
                         .padding(.vertical, 8)
@@ -59,56 +91,59 @@ struct ChildProfileEditorView: View {
                 } header: {
                     Text("Profil Simgesi Seçin")
                 }
-                
-                // Basic Info
+
                 Section {
                     TextField("İsim", text: $name)
-                    
-                    DatePicker("Doğum Tarihi", selection: $birthDate, displayedComponents: .date)
-                    
+                        .textInputAutocapitalization(.words)
+
+                    DatePicker("Doğum Tarihi", selection: $birthDate, in: birthRange, displayedComponents: .date)
+
                     Picker("Cinsiyet", selection: $gender) {
                         Text("Kız").tag("Kız")
                         Text("Erkek").tag("Erkek")
-                        Text("Diğer").tag("Diğer")
+                        Text("Belirtmek istemiyorum").tag("Diğer")
                     }
-                    
-                    Stepper("Günlük Ekran Limiti: \(dailyLimitMinutes) dk", value: $dailyLimitMinutes, in: 10...120, step: 5)
+
+                    Stepper("Günlük Ekran Limiti: \(dailyLimitMinutes) dk", value: $dailyLimitMinutes, in: 5...180, step: 5)
                 } header: {
                     Text("Temel Bilgiler")
+                } footer: {
+                    if previewAge < 2 {
+                        Text("2 yaş altında görüntülü görüşme dışında ekran önerilmez (AAP 2016, DSÖ 2019).")
+                    } else if previewAge <= 5 {
+                        Text("2-5 yaş için önerilen üst sınır günde en fazla 60 dakikadır (AAP 2016, DSÖ 2019).")
+                    } else {
+                        Text("Bu yaş için sabit bir dakika sınırı yerine uyku, hareket ve aile zamanını koruyan bir plan önerilir (AAP 2016).")
+                    }
                 }
-                
-                // Sleep Schedule
+
                 Section {
                     DatePicker("Yatış Saati", selection: $bedtime, displayedComponents: .hourAndMinute)
                     DatePicker("Uyanış Saati", selection: $wakeTime, displayedComponents: .hourAndMinute)
                 } header: {
                     Text("Uyku Programı")
+                } footer: {
+                    Text("Yatış saati, “yatmadan önce ekran” uyarıları ve isteğe bağlı yatış hatırlatması için kullanılır.")
                 }
-                
-                // Temperament
+
                 Section {
-                    Picker("Mizaj Tipi", selection: $temperament) {
+                    Picker("Mizaj", selection: $temperament) {
                         ForEach(TemperamentType.allCases) { type in
-                            VStack(alignment: .leading) {
-                                Text(type.rawValue)
-                                    .font(.subheadline)
-                                Text(type.description)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            .tag(type)
+                            Text(type.displayName).tag(type)
                         }
                     }
+                    Text(temperament.description)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 } header: {
                     Text("Mizaj / Kişilik")
                 } footer: {
-                    Text("Mizaj, çocukların ekran tepkilerini ve uygun stratejileri belirlemeye yardımcı olur.")
+                    Text("İsteğe bağlıdır; yalnızca profilde not olarak saklanır.")
                 }
-                
-                // Save Button
+
                 Section {
                     Button {
-                        saveChild()
+                        attemptSave()
                     } label: {
                         HStack {
                             Spacer()
@@ -117,9 +152,14 @@ struct ChildProfileEditorView: View {
                             Spacer()
                         }
                     }
-                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .disabled(trimmedName.isEmpty)
                     .buttonStyle(.borderedProminent)
                     .listRowBackground(Color.clear)
+                } footer: {
+                    if hasDuplicateName {
+                        Text("Bu isimde bir çocuk zaten kayıtlı. Karışmaması için farklı bir isim (ör. soyadının ilk harfi) kullanabilirsiniz.")
+                            .foregroundStyle(.orange)
+                    }
                 }
             }
             .navigationTitle(isEditing ? "Profili Düzenle" : "Yeni Çocuk")
@@ -134,9 +174,20 @@ struct ChildProfileEditorView: View {
                     loadChildData(child)
                 }
             }
+            .alert("Aynı isimde çocuk var", isPresented: $showDuplicateWarning) {
+                Button("Yine de Kaydet") { saveChild() }
+                Button("Vazgeç", role: .cancel) {}
+            } message: {
+                Text("“\(trimmedName)” adında bir profil zaten var. İki profil listelerde karışabilir.")
+            }
+            .alert("Kaydedilemedi", isPresented: Binding(get: { saveError != nil }, set: { if !$0 { saveError = nil } })) {
+                Button("Tamam", role: .cancel) {}
+            } message: {
+                Text(saveError ?? "")
+            }
         }
     }
-    
+
     private func loadChildData(_ child: ChildProfile) {
         name = child.name
         birthDate = child.birthDate
@@ -147,11 +198,19 @@ struct ChildProfileEditorView: View {
         temperament = child.temperament
         selectedAvatar = child.avatarName
     }
-    
+
+    private func attemptSave() {
+        if hasDuplicateName {
+            showDuplicateWarning = true
+        } else {
+            saveChild()
+        }
+    }
+
     private func saveChild() {
+        var newChild: ChildProfile?
         if let editing = editingChild {
-            // Update existing
-            editing.name = name.trimmingCharacters(in: .whitespaces)
+            editing.name = trimmedName
             editing.birthDate = birthDate
             editing.gender = gender
             editing.dailyLimitMinutes = dailyLimitMinutes
@@ -161,9 +220,8 @@ struct ChildProfileEditorView: View {
             editing.avatarName = selectedAvatar
             editing.updatedAt = Date()
         } else {
-            // Create new
             let child = ChildProfile(
-                name: name.trimmingCharacters(in: .whitespaces),
+                name: trimmedName,
                 birthDate: birthDate,
                 gender: gender,
                 dailyLimitMinutes: dailyLimitMinutes,
@@ -173,62 +231,22 @@ struct ChildProfileEditorView: View {
             child.bedtime = bedtime
             child.wakeTime = wakeTime
             modelContext.insert(child)
+            newChild = child
         }
-        
-        try? modelContext.save()
-        dismiss()
-    }
-}
 
-// MARK: - Course Editor
-struct CourseEditorView: View {
-    @Environment(\.modelContext) private var modelContext
-    @Environment(\.dismiss) private var dismiss
-    @Bindable var child: ChildProfile
-    @State private var showAddCourse = false
-    
-    var body: some View {
-        NavigationStack {
-            List {
-                if child.courses.isEmpty {
-                    ContentUnavailableView(
-                        "Henüz kurs yok",
-                        systemImage: "calendar.badge.plus",
-                        description: Text("İlk kursu eklemek için sağ üstteki + düğmesine dokunun")
-                    )
-                } else {
-                    ForEach(child.courses) { course in
-                        NavigationLink {
-                            CourseDetailEditorView(child: child, course: course)
-                        } label: {
-                            CourseRowView(course: course)
-                        }
-                    }
-                    .onDelete { indexSet in
-                        child.courses.remove(atOffsets: indexSet)
-                    }
-                }
+        do {
+            try modelContext.save()
+            if let newChild {
+                // Yeni eklenen çocuk ana sayfada seçili gelsin
+                AppRouter.shared.selectedChildId = newChild.id
             }
-            .navigationTitle("\(child.name) - Kurslar")
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button {
-                        showAddCourse = true
-                    } label: {
-                        Image(systemName: "plus")
-                    }
-                }
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Kapat") { dismiss() }
-                }
-            }
-            .sheet(isPresented: $showAddCourse) {
-                CourseDetailEditorView(child: child)
-            }
+            dismiss()
+        } catch {
+            if let newChild { modelContext.delete(newChild) }
+            saveError = "Profil kaydedilemedi: \(error.localizedDescription)"
         }
     }
 }
-
 struct CourseDetailEditorView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
@@ -243,6 +261,14 @@ struct CourseDetailEditorView: View {
     @State private var travelTimeMinutes = 15
     
     var isEditing: Bool { course != nil }
+
+    /// Yalnızca saat/dakika karşılaştırılır
+    private var timesValid: Bool {
+        let cal = Calendar.current
+        let s = cal.component(.hour, from: startTime) * 60 + cal.component(.minute, from: startTime)
+        let e = cal.component(.hour, from: endTime) * 60 + cal.component(.minute, from: endTime)
+        return e > s
+    }
     
     private let dayNames = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"]
     
@@ -264,9 +290,13 @@ struct CourseDetailEditorView: View {
                     
                     TextField("Konum", text: $location)
                     
-                    Stepper("Gidiş-Dönüş Süresi: \(travelTimeMinutes) dk", value: $travelTimeMinutes, in: 0...120, step: 5)
+                    Stepper("Eve Dönüş Yolu: \(travelTimeMinutes) dk", value: $travelTimeMinutes, in: 0...120, step: 5)
                 } header: {
                     Text("Kurs Bilgileri")
+                } footer: {
+                    if !timesValid {
+                        Text("Bitiş saati başlangıçtan sonra olmalı.").foregroundStyle(.red)
+                    }
                 }
                 
                 Section {
@@ -280,7 +310,7 @@ struct CourseDetailEditorView: View {
                             Spacer()
                         }
                     }
-                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || !timesValid)
                     .buttonStyle(.borderedProminent)
                     .listRowBackground(Color.clear)
                 }

@@ -5,11 +5,7 @@ import SwiftData
 class AcademicAnalysisEngine {
     
     private let modelContext: ModelContext
-    
-    // Academic knowledge base
-    private let academicDatabase: [AcademicFinding] = AcademicDatabase.allFindings
-    private let dailyTips: [DailyTip] = DailyTipDatabase.allTips
-    
+
     init(modelContext: ModelContext) {
         self.modelContext = modelContext
     }
@@ -32,9 +28,7 @@ class AcademicAnalysisEngine {
         // 4. Co-viewing Analysis
         analyzeCoViewing(session, insights: &insights, warnings: &warnings)
         
-        // 4. Device Analysis
-        analyzeDevice(session, insights: &insights)
-        
+
         // 5. Time of Day Analysis
         analyzeTimeOfDay(session, child: child, insights: &insights, warnings: &warnings)
         
@@ -59,25 +53,32 @@ class AcademicAnalysisEngine {
         recommendations: inout [Recommendation]
     ) {
         let duration = session.durationMinutes
-        let age = child.age
         let isWeekend = Calendar.current.isDateInWeekend(session.startTime)
-        let dailyLimit = child.dailyLimitMinutes
-        
-        // AAP / DSÖ önerileri
-        let recommendedMax = age < 2 ? 0 : 60
-        _ = dailyLimit
+        let limit = child.effectiveDailyLimit
 
-        if recommendedMax > 0 && duration > recommendedMax {
+        // AAP (2016) / DSÖ (2019): 2 yaş altı ekran önerilmez, 2-5 yaş günde en fazla 60 dk
+        if child.age < 2 {
             warnings.append(Warning(
-                title: "Uzun Oturum",
-                message: "Bu oturum \(duration) dakika sürdü. 2-5 yaş için önerilen günlük toplam ekran süresi en fazla 60 dakikadır.",
+                title: "2 Yaş Altında Ekran",
+                message: "2 yaş altında görüntülü görüşme dışında ekran önerilmez. Bu kayıt \(duration) dakika.",
+                severity: .warning,
+                relatedSessions: [session.id],
+                academicBasis: "AAP (2016) Media and Young Minds; DSÖ (2019) 5 yaş altı kılavuzu",
+                suggestedAction: "Ekran yerine birlikte kitap bakma, şarkı ve oyunla zaman geçirin."
+            ))
+        } else if limit > 0 && duration > limit {
+            let basis = child.guidelineMaxMinutes != nil && child.dailyLimitMinutes > limit
+                ? "\(child.ageText) için önerilen günlük üst sınır \(limit) dakikadır"
+                : "belirlediğiniz günlük limit \(limit) dakikadır"
+            warnings.append(Warning(
+                title: "Tek Seferde Günlük Sınırı Aşan İzleme",
+                message: "Bu izleme \(duration) dakika sürdü; \(basis).",
                 severity: .warning,
                 relatedSessions: [session.id],
                 academicBasis: "AAP (2016), Media and Young Minds; DSÖ (2019) 5 yaş altı kılavuzu",
                 suggestedAction: "Ekranı kısa bölümlere ayırın; aralarda hareketli oyun veya dışarıda zaman planlayın."
             ))
         }
-
         if duration > 30 {
             insights.append(AcademicInsight(
                 title: "Tek Seferde Uzun İzleme",
@@ -143,12 +144,16 @@ class AcademicAnalysisEngine {
             ))
         }
 
+        // Kelime başından eşleşir ("yarış" → "yarışma" evet, "grace" → "race" hayır)
         let fastPacedKeywords = ["aksiyon", "hızlı", "kavga", "yarış", "race", "fight"]
-        let contentLower = session.specificContent.lowercased()
-        if fastPacedKeywords.contains(where: { contentLower.contains($0) }) {
+        let words = session.specificContent
+            .lowercased(with: Locale(identifier: "tr_TR"))
+            .components(separatedBy: CharacterSet.letters.inverted)
+            .filter { !$0.isEmpty }
+        if words.contains(where: { word in fastPacedKeywords.contains(where: { word.hasPrefix($0) }) }) {
             warnings.append(Warning(
                 title: "Hızlı Tempolu İçerik",
-                message: "9 dakikalık hızlı tempolu çizgi film bile 4 yaş çocuklarda hemen sonrasında dikkat ve öz denetim performansını düşürdü.",
+                message: "Bir deneyde 9 dakikalık hızlı tempolu çizgi film izleyen 4 yaş çocukların, hemen sonrasında dikkat ve öz denetim görevlerindeki performansı daha düşük bulundu.",
                 severity: .warning,
                 relatedSessions: [session.id],
                 academicBasis: "Lillard ve Peterson (2011) Pediatrics 128(4):644-649",
@@ -170,7 +175,7 @@ class AcademicAnalysisEngine {
         if context == .tantrum {
             warnings.append(Warning(
                 title: "Sakinleştirmek İçin Ekran",
-                message: "Çocuğu sakinleştirmek için sık sık cihaz vermek, 3-5 yaş çocuklarda sonraki aylarda duygusal tepkiselliğin artmasıyla ilişkili bulundu.",
+                message: "Çocuğu sakinleştirmek için sık sık cihaz vermek, 3-5 yaş çocuklarda sonraki aylarda duygusal tepkiselliğin artmasıyla ilişkili bulundu (ilişki, neden-sonuç değildir).",
                 severity: .warning,
                 relatedSessions: [session.id],
                 academicBasis: "Radesky ve ark. (2023) JAMA Pediatrics 177(1):62-70",
@@ -231,20 +236,6 @@ class AcademicAnalysisEngine {
         }
     }
 
-    // MARK: - Device Analysis
-    private func analyzeDevice(_ session: ScreenSession, insights: inout [AcademicInsight]) {
-        if session.deviceType == .iPhone || session.deviceType == .iPad {
-            insights.append(AcademicInsight(
-                title: "Telefon ve Tablet",
-                description: "Elde tutulan cihazlar kişisel kullanıma ve birlikte izlemenin azalmasına daha yatkındır. Uzun süre yakına bakılan etkinlikler miyopi riskinde artışla ilişkilidir.",
-                evidenceLevel: .moderate,
-                citation: "Huang, Chang ve Wu (2015) PLoS One; He ve ark. (2015) JAMA",
-                relatedContentType: nil,
-                actionableAdvice: "Mümkünse ortak alanda ve birlikte kullanın; her gün açık havada zaman geçirmeye özen gösterin."
-            ))
-        }
-    }
-
     // MARK: - Time of Day Analysis
     private func analyzeTimeOfDay(
         _ session: ScreenSession,
@@ -253,14 +244,42 @@ class AcademicAnalysisEngine {
         warnings: inout [Warning]
     ) {
         let calendar = Calendar.current
-        let endMinutes = calendar.component(.hour, from: session.endTime) * 60 + calendar.component(.minute, from: session.endTime)
-        let bedMinutes = calendar.component(.hour, from: child.bedtime) * 60 + calendar.component(.minute, from: child.bedtime)
-        let minutesBeforeBed = bedMinutes - endMinutes
+        let bedMinute = child.bedtimeMinuteOfDay
+        let wakeComps = calendar.dateComponents([.hour, .minute], from: child.wakeTime)
+        let wakeMinute = (wakeComps.hour ?? 7) * 60 + (wakeComps.minute ?? 0)
 
-        if minutesBeforeBed >= 0 && minutesBeforeBed < 60 {
+        // Kaydın başladığı gün ve bir önceki gecenin yatış penceresi kontrol edilir
+        var minutesBefore = 0
+        var minutesAfter = 0
+        var minutesLeftBeforeBed: Int?
+        for offset in [-1, 0] {
+            guard let day = calendar.date(byAdding: .day, value: offset, to: calendar.startOfDay(for: session.startTime)) else { continue }
+            let bed = day.addingTimeInterval(TimeInterval(bedMinute * 60))
+            let nextDay = calendar.date(byAdding: .day, value: 1, to: day) ?? day
+            var wake = nextDay.addingTimeInterval(TimeInterval(wakeMinute * 60))
+            if wake <= bed { wake = bed.addingTimeInterval(8 * 3600) }
+            let before = session.minutes(from: bed.addingTimeInterval(-3600), to: bed)
+            minutesBefore += before
+            minutesAfter += session.minutes(from: bed, to: wake)
+            if before > 0 && session.endTime <= bed {
+                minutesLeftBeforeBed = Int(bed.timeIntervalSince(session.endTime) / 60)
+            }
+        }
+
+        if minutesAfter > 0 {
+            warnings.append(Warning(
+                title: "Yatış Saatinden Sonra Ekran",
+                message: "Bu kaydın \(minutesAfter) dakikası çocuğun yatış saatinden sonraya denk geliyor. Okul öncesi çocuklar akşam ışığına çok duyarlıdır; parlak ekran ışığı uyku hormonunu baskılayıp uykuya geçişi geciktirebilir.",
+                severity: .critical,
+                relatedSessions: [session.id],
+                academicBasis: "Hartstein ve ark. (2022) J Pineal Res 72(2):e12780; AAP (2016)",
+                suggestedAction: "Ekranı yatmadan en az 1 saat önce bitirin; son saati kitap ve sakin oyunla geçirin."
+            ))
+        } else if minutesBefore > 0 {
+            let left = minutesLeftBeforeBed.map { "yatış saatine \($0) dakika kala bitti" } ?? "yatıştan önceki son saate denk geldi"
             warnings.append(Warning(
                 title: "Yatmadan Hemen Önce Ekran",
-                message: "Ekran, yatış saatine \(minutesBeforeBed) dakika kala bitti. Okul öncesi çocuklar akşam ışığına çok duyarlıdır; parlak ekran ışığı uyku hormonunu baskılayıp uykuya geçişi geciktirebilir.",
+                message: "Ekran \(left). Okul öncesi çocuklar akşam ışığına çok duyarlıdır; parlak ekran ışığı uyku hormonunu baskılayıp uykuya geçişi geciktirebilir.",
                 severity: .warning,
                 relatedSessions: [session.id],
                 academicBasis: "Hartstein ve ark. (2022) J Pineal Res 72(2):e12780; AAP (2016)",
@@ -290,104 +309,14 @@ class AcademicAnalysisEngine {
     ) {
         if session.riskLevel == .high {
             warnings.append(Warning(
-                title: "Yüksek Riskli Oturum",
-                message: "İçerik türü, süre ve durumun birleşimi bu oturumu yüksek riskli kılıyor.",
+                title: "Yüksek Riskli İzleme",
+                message: "İçerik türü ve ekranın verildiği durum birlikte değerlendirildiğinde bu izleme yüksek riskli görünüyor.",
                 severity: .critical,
                 relatedSessions: [session.id],
                 academicBasis: "AAP (2016); Lillard ve Peterson (2011); Radesky ve ark. (2023)",
                 suggestedAction: "Benzer durumlarda daha sakin bir içerik seçin, süreyi kısaltın ve mümkünse birlikte izleyin."
             ))
         }
-    }
-        // MARK: - Report Generation
-    func generateReport(for child: ChildProfile, type: AnalysisReport.ReportType) async -> AnalysisReport {
-        let calendar = Calendar.current
-        let endDate = Date()
-        let startDate = calendar.date(byAdding: .day, value: -type.days, to: endDate)!
-        
-        let childIdValue = child.id
-        let descriptor = FetchDescriptor<ScreenSession>(
-            predicate: #Predicate { session in
-                session.childId == childIdValue &&
-                session.startTime >= startDate &&
-                session.startTime <= endDate
-            },
-            sortBy: [SortDescriptor(\.startTime, order: .reverse)]
-        )
-        
-        let sessions = (try? modelContext.fetch(descriptor)) ?? []
-        
-        let report = AnalysisReport(
-            childId: child.id,
-            periodStart: startDate,
-            periodEnd: endDate,
-            reportType: type
-        )
-        
-        // Calculate metrics
-        report.totalScreenTimeMinutes = sessions.reduce(0) { $0 + $1.durationMinutes }
-        report.averageDailyMinutes = Double(report.totalScreenTimeMinutes) / Double(type.days)
-        
-        // Content breakdown
-        for session in sessions {
-            let key = session.contentCategory.shortName
-            report.contentBreakdown[key, default: 0] += session.durationMinutes
-            
-            let deviceKey = session.deviceType.displayName
-            report.deviceBreakdown[deviceKey, default: 0] += session.durationMinutes
-            
-            let contextKey = session.context.displayName
-            report.contextBreakdown[contextKey, default: 0] += 1
-        }
-        
-        report.coViewingRate = sessions.isEmpty ? 0 : Double(sessions.filter(\.coViewing).count) / Double(sessions.count)
-        report.averageSessionDuration = sessions.isEmpty ? 0 : Double(sessions.reduce(0) { $0 + $1.durationMinutes }) / Double(sessions.count)
-        
-        for session in sessions {
-            let riskKey = session.riskLevel.rawValue
-            report.riskDistribution[riskKey, default: 0] += 1
-        }
-        
-        // Generate insights and recommendations
-        var allInsights: [AcademicInsight] = []
-        var allWarnings: [Warning] = []
-        var allRecommendations: [Recommendation] = []
-        
-        for session in sessions {
-            let analysis = await analyzeSession(session, child: child)
-            allInsights.append(contentsOf: analysis.insights)
-            allWarnings.append(contentsOf: analysis.warnings)
-            allRecommendations.append(contentsOf: analysis.recommendations)
-        }
-        
-        // Deduplicate
-        report.academicInsights = Array(Set(allInsights.map { $0.title })).compactMap { title in
-            allInsights.first { $0.title == title }
-        }
-        report.warnings = Array(Set(allWarnings.map { $0.title })).compactMap { title in
-            allWarnings.first { $0.title == title }
-        }
-        report.recommendations = Array(Set(allRecommendations.map { $0.title })).compactMap { title in
-            allRecommendations.first { $0.title == title }
-        }
-        
-        return report
-    }
-    
-    // MARK: - Daily Tip Selection
-    func getDailyTip(for child: ChildProfile) -> DailyTip? {
-        let availableTips = dailyTips.filter { tip in
-            tip.targetAgeRange.contains("\(child.age)") || tip.targetAgeRange == "4-6 yaş"
-        }
-        
-        // Weighted random based on priority and recency
-        let weightedTips = availableTips.sorted { tip1, tip2 in
-            let score1 = tip1.priority + (tip1.shownAt == nil ? 100 : 0)
-            let score2 = tip2.priority + (tip2.shownAt == nil ? 100 : 0)
-            return score1 > score2
-        }
-        
-        return weightedTips.first
     }
 }
 

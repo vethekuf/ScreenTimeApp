@@ -28,13 +28,13 @@ final class LaunchTipService {
         set { defaults.set(Array(newValue), forKey: shownKey) }
     }
 
-    /// Daha önce gösterilmemiş rastgele bir ipucu döner ve onu "gösterildi" olarak işaretler.
+    /// Daha önce gösterilmemiş rastgele bir ipucu seçer. "Gösterildi" sayılması için
+    /// ipucu ekranda açıldığında `markShown` çağrılır.
     func nextTip() -> LaunchTip? {
         guard !allTips.isEmpty else { return nil }
-        var shown = shownIDs.intersection(Set(allTips.map(\.id)))
+        let shown = shownIDs.intersection(Set(allTips.map(\.id)))
         var remaining = allTips.filter { !shown.contains($0.id) }
         if remaining.isEmpty {
-            shown = []
             remaining = allTips
         }
         // Tur yeniden başladığında bir önceki ipucunun art arda gelmesini önle
@@ -42,10 +42,15 @@ final class LaunchTipService {
         if remaining.count > 1, let last {
             remaining.removeAll { $0.id == last }
         }
-        guard let tip = remaining.randomElement() else { return nil }
+        return remaining.randomElement()
+    }
+
+    /// İpucu kullanıcıya gerçekten gösterildiğinde çağrılır.
+    func markShown(_ tip: LaunchTip) {
+        var shown = shownIDs.intersection(Set(allTips.map(\.id)))
+        if shown.count >= allTips.count { shown = [] }
         shown.insert(tip.id)
         shownIDs = shown
         defaults.set(tip.id, forKey: lastKey)
-        return tip
     }
 }

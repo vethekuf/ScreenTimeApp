@@ -82,6 +82,16 @@ final class QuickTemplateModel {
         "gamecontroller.fill", "music.note", "star.fill", "heart.fill"
     ]
 
+    /// Örnek şablonlar (her çağrıda yeni nesneler)
+    static func sampleTemplates() -> [QuickTemplateModel] {
+        [
+            QuickTemplateModel(name: "Akşam Çizgi Filmi", icon: "sunset.fill", category: .tvCartoons, context: .regularRoutine, device: .tv, durationMinutes: 30, startHour: 17, startMinute: 45, coViewing: true, contentTitle: "Akşam çizgi filmi", sortOrder: 0),
+            QuickTemplateModel(name: "Yemek Hazırlarken", icon: "frying.pan.fill", category: .controlledYouTubeKids, context: .parentBusyCooking, device: .iPad, durationMinutes: 20, coViewing: false, contentTitle: "YouTube Kids (onaylı içerik)", sortOrder: 1),
+            QuickTemplateModel(name: "Sesli Hikâye", icon: "book.fill", category: .audiobooks, context: .regularRoutine, device: .iPhone, durationMinutes: 15, coViewing: false, contentTitle: "Sesli hikâye", sortOrder: 2),
+            QuickTemplateModel(name: "Hafta Sonu Sabahı", icon: "sunrise.fill", category: .tvCartoons, context: .weekendMorning, device: .tv, durationMinutes: 40, startHour: 8, startMinute: 0, coViewing: true, contentTitle: "Hafta sonu çizgi filmi", sortOrder: 3),
+        ]
+    }
+
     /// İlk açılışta bir kez eklenen örnek şablonlar
     @MainActor
     static func seedDefaultsIfNeeded(in context: ModelContext) {
@@ -89,13 +99,7 @@ final class QuickTemplateModel {
         guard !UserDefaults.standard.bool(forKey: key) else { return }
         let existing = (try? context.fetchCount(FetchDescriptor<QuickTemplateModel>())) ?? 0
         if existing == 0 {
-            let defaults: [QuickTemplateModel] = [
-                QuickTemplateModel(name: "Akşam Çizgi Filmi", icon: "sunset.fill", category: .tvCartoons, context: .regularRoutine, device: .tv, durationMinutes: 30, startHour: 17, startMinute: 45, coViewing: true, contentTitle: "Akşam çizgi filmi", sortOrder: 0),
-                QuickTemplateModel(name: "Yemek Hazırlarken", icon: "frying.pan.fill", category: .controlledYouTubeKids, context: .parentBusyCooking, device: .iPad, durationMinutes: 20, coViewing: false, contentTitle: "YouTube Kids (onaylı içerik)", sortOrder: 1),
-                QuickTemplateModel(name: "Sesli Hikâye", icon: "book.fill", category: .audiobooks, context: .regularRoutine, device: .iPhone, durationMinutes: 15, coViewing: false, contentTitle: "Sesli hikâye", sortOrder: 2),
-                QuickTemplateModel(name: "Hafta Sonu Sabahı", icon: "sunrise.fill", category: .tvCartoons, context: .weekendMorning, device: .tv, durationMinutes: 40, startHour: 8, startMinute: 0, coViewing: true, contentTitle: "Hafta sonu çizgi filmi", sortOrder: 3),
-            ]
-            defaults.forEach { context.insert($0) }
+            sampleTemplates().forEach { context.insert($0) }
             try? context.save()
         }
         UserDefaults.standard.set(true, forKey: key)

@@ -31,7 +31,7 @@ struct LaunchTipView: View {
 
                     // Neden
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("NEDEN")
+                        Text("DURUM")
                             .font(.caption2.weight(.bold))
                             .foregroundStyle(.secondary)
                         Text(tip.cause)
@@ -44,12 +44,13 @@ struct LaunchTipView: View {
                         Image(systemName: "arrow.down.circle.fill")
                             .font(.title)
                             .foregroundStyle(tip.accentColor)
+                            .accessibilityHidden(true)
                         Spacer()
                     }
 
                     // Sonuç
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("SONUÇ")
+                        Text("ARAŞTIRMALARDA İLİŞKİLİ BULUNAN")
                             .font(.caption2.weight(.bold))
                             .foregroundStyle(.secondary)
                         Text(tip.effect)
@@ -88,7 +89,7 @@ struct LaunchTipView: View {
                     .background(Color(.secondarySystemBackground))
                     .clipShape(RoundedRectangle(cornerRadius: 12))
 
-                    Text("Bu bilgi genel bilgilendirme amaçlıdır; tıbbi tavsiye yerine geçmez. Çocuğunuzla ilgili kaygılarınız için çocuk doktorunuza danışın.")
+                    Text("Araştırmaların çoğu ilişki gösterir; her çocukta aynı sonucu beklemek doğru değildir. Bu bilgi genel bilgilendirme amaçlıdır; tıbbi tavsiye yerine geçmez. Çocuğunuzla ilgili kaygılarınız için çocuk doktorunuza danışın.")
                         .font(.caption2)
                         .foregroundStyle(.tertiary)
 

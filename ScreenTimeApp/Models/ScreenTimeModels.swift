@@ -57,10 +57,24 @@ final class ScreenSession {
         self.syncedAt = nil
     }
     
-    var isHistoricalEntry: Bool {
-        startTime < Date().addingTimeInterval(-300) // 5 dakikadan eski
+    /// Kaydın verilen zaman aralığına düşen dakikası (gece yarısını geçen kayıtlar doğru güne bölünür).
+    func minutes(from start: Date, to end: Date) -> Int {
+        let s = max(startTime, start)
+        let e = min(endTime, end)
+        guard e > s else { return 0 }
+        return Int(e.timeIntervalSince(s) / 60)
     }
-    
+
+    /// Kayıt verilen aralıkla kesişiyor mu?
+    func overlaps(from start: Date, to end: Date) -> Bool {
+        startTime < end && endTime > start
+    }
+
+    /// Başlangıç/bitiş değiştiğinde süreyi yeniden hesaplar.
+    func recalculateDuration() {
+        durationMinutes = max(0, Int(endTime.timeIntervalSince(startTime) / 60))
+    }
+
     var durationFormatted: String {
         if durationMinutes < 60 {
             return "\(durationMinutes) dk"
@@ -71,29 +85,46 @@ final class ScreenSession {
         }
     }
     
+    /// Kayıt riski: içerik türünden başlar, zorlayıcı durum (ör. öfke nöbeti) bir kademe artırır,
+    /// birlikte izleme bir kademe azaltır. Hesap ekrandaki "risk" satırıyla aynıdır.
     var riskLevel: RiskLevel {
-        var baseRisk = contentCategory.riskLevel
-        
-        // Co-viewing riski azaltır
-        if coViewing && baseRisk != .low {
-            switch baseRisk {
-            case .high: return .medium
-            case .medium: return .low
-            default: return .low
-            }
+        RiskLevel.combined(category: contentCategory, context: context, coViewing: coViewing)
+    }
+}
+
+extension RiskLevel {
+    static func combined(category: ContentCategory, context: SessionContext, coViewing: Bool) -> RiskLevel {
+        let base = category.riskLevel
+        if base == .unknown && context.riskLevel != .high { return .unknown }
+        var level = base == .unknown ? 1 : base.rank
+        if context.riskLevel == .high { level += 1 }
+        if coViewing { level -= 1 }
+        return RiskLevel.fromRank(level)
+    }
+
+    var rank: Int {
+        switch self {
+        case .low: return 0
+        case .medium, .unknown: return 1
+        case .high: return 2
         }
-        
-        // Context riskini ekle
-        if context.riskLevel == .high {
-            switch baseRisk {
-            case .low: return .medium
-            case .medium: return .high
-            case .high: return .high
-            default: return .high
-            }
+    }
+
+    static func fromRank(_ rank: Int) -> RiskLevel {
+        switch rank {
+        case ..<1: return .low
+        case 1: return .medium
+        default: return .high
         }
-        
-        return baseRisk
+    }
+
+    var icon: String {
+        switch self {
+        case .high: return "exclamationmark.triangle.fill"
+        case .medium: return "exclamationmark.circle.fill"
+        case .low: return "checkmark.circle.fill"
+        case .unknown: return "questionmark.circle.fill"
+        }
     }
 }
 
@@ -156,11 +187,38 @@ final class ChildProfile {
     var syncedAt: Date?
     
     var age: Int {
-        Calendar.current.dateComponents([.year], from: birthDate, to: Date()).year ?? 0
+        max(0, Calendar.current.dateComponents([.year], from: birthDate, to: Date()).year ?? 0)
     }
-    
+
     var ageInMonths: Int {
-        Calendar.current.dateComponents([.month], from: birthDate, to: Date()).month ?? 0
+        max(0, Calendar.current.dateComponents([.month], from: birthDate, to: Date()).month ?? 0)
+    }
+
+    /// Ekranda gösterilen yaş: 2 yaşından küçüklerde ay olarak.
+    var ageText: String {
+        if age < 2 { return "\(ageInMonths) aylık" }
+        return "\(age) yaş"
+    }
+
+    /// Ekran süresi için önerilen günlük üst sınır (dk).
+    /// 2 yaş altı: görüntülü görüşme dışında ekran önerilmez (AAP 2016; DSÖ 2019).
+    /// 2-5 yaş: en fazla 60 dk. Daha büyükler: ebeveynin belirlediği limit.
+    var guidelineMaxMinutes: Int? {
+        if age < 2 { return 0 }
+        if age <= 5 { return 60 }
+        return nil
+    }
+
+    /// Uyarılarda kullanılan sınır: ebeveyn limiti ile kılavuz sınırının küçüğü.
+    var effectiveDailyLimit: Int {
+        if let guide = guidelineMaxMinutes { return min(guide, dailyLimitMinutes) }
+        return dailyLimitMinutes
+    }
+
+    /// Yatış saatinin gün içindeki dakikası (0-1439)
+    var bedtimeMinuteOfDay: Int {
+        let c = Calendar.current.dateComponents([.hour, .minute], from: bedtime)
+        return (c.hour ?? 20) * 60 + (c.minute ?? 30)
     }
     
     init(
@@ -195,14 +253,26 @@ enum TemperamentType: String, CaseIterable, Codable {
     case highEnergy = "Yüksek Enerjili"
     case sensitive = "Hassas"
     
+    /// Ekranda gösterilen ad (kayıtlı değer `rawValue` değişmez)
+    var displayName: String {
+        switch self {
+        case .easy: return "Kolay Uyum Sağlayan"
+        case .difficult: return "Tepkileri Yoğun"
+        case .slowToWarmUp: return "Isınması Zaman Alan"
+        case .balanced: return "Dengeli"
+        case .highEnergy: return "Enerjisi Yüksek"
+        case .sensitive: return "Hassas"
+        }
+    }
+
     var description: String {
         switch self {
         case .easy: return "Yeni durumlara kolay uyum sağlar, rutinden hoşlanır"
-        case .difficult: return "Değişimlere direnc gösterir, yoğun tepkiler verir"
-        case .slowToWarmUp: return "Yeni durumlarda çekingen, zamanla ısınır"
-        case .balanced: return "Dengeli reaksiyonlar, uyum sağlar"
-        case .highEnergy: return "Sürekli hareket eder, yoğun ilgi alanları"
-        case .sensitive: return "Uyarılmalara hassas, detayları fark eder"
+        case .difficult: return "Değişikliklere zor alışır, tepkileri güçlü olabilir"
+        case .slowToWarmUp: return "Yeni durumlarda çekingen, zamanla açılır"
+        case .balanced: return "Tepkileri dengeli, uyum sağlar"
+        case .highEnergy: return "Sürekli hareket eder, ilgisi yoğundur"
+        case .sensitive: return "Uyaranlara hassas, ayrıntıları fark eder"
         }
     }
 }
@@ -221,6 +291,7 @@ final class CourseSchedule {
     var createdAt: Date
     var syncedAt: Date?
     
+    /// Kurs bitişi + eve dönüş yolu (alan: "Eve dönüş yolu")
     var estimatedReturnTime: Date {
         endTime.addingTimeInterval(TimeInterval(travelTimeMinutes * 60))
     }
@@ -278,6 +349,30 @@ final class AnalysisReport {
             case .monthly: return 30
             }
         }
+
+        /// Ekranda gösterilen ad (kayıtlı değer `rawValue` değişmez)
+        var displayTitle: String {
+            switch self {
+            case .daily: return "Günlük"
+            case .threeDays: return "3 Günlük"
+            case .weekly: return "Haftalık"
+            case .biweekly: return "15 Günlük"
+            case .monthly: return "Aylık"
+            }
+        }
+
+        /// Seçim düğmesindeki açıklama
+        var periodDescription: String {
+            switch self {
+            case .daily: return "Bugün"
+            default: return "Son \(days) gün"
+            }
+        }
+    }
+
+    /// Dönemdeki izleme sayısı
+    var sessionCount: Int {
+        riskDistribution.values.reduce(0, +)
     }
     
     init(
@@ -429,8 +524,6 @@ final class AppSettings {
     var createdAt: Date
     var updatedAt: Date
     var syncedAt: Date?
-    
-    static let defaultSettings = AppSettings()
     
     init() {
         self.id = UUID()
