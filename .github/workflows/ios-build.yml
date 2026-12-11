@@ -66,6 +66,13 @@ jobs:
           echo '```' >> "$GITHUB_STEP_SUMMARY"
           grep -E "error:" build.log 2>/dev/null | sort -u | head -n 40 >> "$GITHUB_STEP_SUMMARY" || true
           echo '```' >> "$GITHUB_STEP_SUMMARY"
+          # Hatalari herkese acik "annotation" olarak da yaz (giris yapmadan okunabilsin)
+          grep -E "error:" build.log 2>/dev/null | sort -u | head -n 40 | while IFS= read -r line; do
+            echo "::error::$(echo "$line" | sed 's#.*/ScreenTimeApp/ScreenTimeApp/##' | cut -c1-900)"
+          done || true
+          if ! grep -qE "error:" build.log 2>/dev/null; then
+            tail -n 25 build.log 2>/dev/null | while IFS= read -r line; do echo "::warning::$(echo "$line" | cut -c1-900)"; done || true
+          fi
 
       - name: Tam kayit dosyasini kaydet (basarisiz olursa)
         if: failure()
