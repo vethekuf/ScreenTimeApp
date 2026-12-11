@@ -598,7 +598,9 @@ struct ChildDetailView: View {
             try? ChildDataCleaner.delete(target, in: context)
         }
     }
-}struct CourseRowView: View {
+}
+
+struct CourseRowView: View {
     let course: CourseSchedule
     
     private var dayName: String {
