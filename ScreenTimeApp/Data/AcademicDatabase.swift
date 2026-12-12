@@ -120,11 +120,26 @@ struct AcademicDatabase {
 extension AcademicFinding {
     /// Üç seviyeli kanıt etiketi. Kurum kılavuzları (AAP, DSÖ) "Uzman önerisi" sayılır.
     var tier: EvidenceTier {
-        let c = citation.lowercased()
-        if c.contains("aap ") || c.contains("council on communications")
-            || c.contains("world health organization") || c.contains("who ") {
+        if AcademicFinding.citesInstitution(citation) {
             return .expert
         }
         return EvidenceTier(evidenceLevel)
+    }
+
+    /// Künye bir kurum kılavuzunu (AAP, DSÖ/WHO) anıyor mu? Kısaltmalar yalnız BÜYÜK harfle ve
+    /// tam kelime olarak eşleşir ("children who ..." gibi metinler eşleşmez); tam adlar büyük/küçük harf duyarsız.
+    static func citesInstitution(_ citation: String) -> Bool {
+        let acronyms = "(?<![\\p{L}\\p{N}])(AAP|WHO|DSÖ)(?![\\p{L}\\p{N}])"
+        if citation.range(of: acronyms, options: .regularExpression) != nil {
+            return true
+        }
+        let names = [
+            "american academy of pediatrics",
+            "council on communications and media",
+            "world health organization",
+            "dünya sağlık örgütü"
+        ]
+        let lowered = citation.lowercased(with: Locale(identifier: "tr_TR"))
+        return names.contains { lowered.contains($0) }
     }
 }

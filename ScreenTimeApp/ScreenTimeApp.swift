@@ -96,7 +96,7 @@ final class AppSettingsManager: ObservableObject {
             eveningCheck, eveningMinute, mediaPlan, askAfterScreen,
             "launchTip.shownIDs", "launchTip.lastID", "launchTip.lastActiveAt",
             "deviceGuide.completed", "quickTemplates.seeded.v1",
-            "timer.running", "motivation.seenBadges", "record.lastMode", "home.permissionCardDismissed",
+            "timer.running", "motivation.seenBadges", "record.lastMode", "home.permissionCardDismissed", "home.deniedCardDismissed",
             // eski sürümlerden kalan anahtarlar
             "language", "dailyReportTime", "weeklyReportDay", "autoAnalysisEnabled",
             "coViewingReminders", "instrumentalUseWarnings", "siblingConflictAlerts"

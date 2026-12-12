@@ -569,8 +569,8 @@ struct InsightRowView: View {
 
     /// Kurum kılavuzlarına dayanan bulgular "Uzman önerisi"; diğerleri kanıt düzeyine göre.
     static func tier(for insight: AcademicInsight) -> EvidenceTier {
-        let c = insight.citation.lowercased()
-        let onlyGuidelines = (c.contains("aap") || c.contains("dsö") || c.contains("who"))
+        let c = insight.citation.lowercased(with: Locale(identifier: "tr_TR"))
+        let onlyGuidelines = AcademicFinding.citesInstitution(insight.citation)
             && !c.contains("ve ark") && !c.contains("et al")
         if onlyGuidelines { return .expert }
         return EvidenceTier(insight.evidenceLevel)

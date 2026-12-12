@@ -20,6 +20,7 @@ struct DashboardView: View {
     @Query private var mediaPlans: [MediaPlan]
 
     @AppStorage("home.permissionCardDismissed") private var permissionCardDismissed = false
+    @AppStorage("home.deniedCardDismissed") private var deniedCardDismissed = false
 
     @State private var activeSheet: DashboardSheet?
     @State private var toast: UndoToastData?
@@ -133,13 +134,18 @@ struct DashboardView: View {
 
     private var streakSignature: String {
         let childPart = selectedChild?.id.uuidString ?? "-"
-        let latestSession = sessions.first?.updatedAt.timeIntervalSince1970 ?? 0
-        let latestActivity = activities.first?.updatedAt.timeIntervalSince1970 ?? 0
+        // Tüm kayıtlar arasındaki en büyük updatedAt: eski bir kayıt düzenlenince de yenilenir.
+        let latestSession = sessions.map { $0.updatedAt.timeIntervalSince1970 }.max() ?? 0
+        let latestActivity = activities.map { $0.updatedAt.timeIntervalSince1970 }.max() ?? 0
         return "\(childPart)|\(sessions.count)|\(activities.count)|\(marks.count)|\(mediaPlans.count)|\(latestSession)|\(latestActivity)"
     }
 
     private var showPermissionCard: Bool {
         !children.isEmpty && !permissionCardDismissed && notificationManager.authorizationStatus == .notDetermined
+    }
+
+    private var showDeniedCard: Bool {
+        !children.isEmpty && !deniedCardDismissed && notificationManager.authorizationStatus == .denied
     }
 
     // MARK: - Görünüm
@@ -169,13 +175,16 @@ struct DashboardView: View {
 
                         if showPermissionCard {
                             permissionCard
+                        } else if showDeniedCard {
+                            deniedCard
                         }
 
                         if let summary = todaySummary {
                             HomeDaySummaryCard(summary: summary,
                                                child: selectedChild,
                                                streak: cachedStreak,
-                                               canMarkScreenFree: summary.screenMinutes == 0,
+                                               // "Ekransız gün" düğmesi yalnızca Hızlı Kayıt kartında gösterilir
+                                               canMarkScreenFree: false,
                                                onMarkScreenFree: { markScreenFreeToday() },
                                                onStreakTap: { router.openFamily(.badges(childId: selectedChild?.id)) })
 
@@ -326,6 +335,43 @@ struct DashboardView: View {
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
+    /// Bildirim izni reddedilmişse bir kez gösterilen, kapatılabilir kart
+    private var deniedCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Label("Hatırlatmalar kapalı", systemImage: "bell.slash.fill")
+                    .font(.subheadline.weight(.semibold))
+                Spacer()
+                Button {
+                    deniedCardDismissed = true
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Kartı kapat")
+            }
+            Text("Akşam hatırlatmalarını almak isterseniz telefonun Ayarlar'ından bildirimlere izin verebilirsiniz.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Button {
+                deniedCardDismissed = true
+                if let url = URL(string: UIApplication.openSettingsURLString) {
+                    UIApplication.shared.open(url)
+                }
+            } label: {
+                Label("Ayarlar'ı Aç", systemImage: "gearshape")
+            }
+            .buttonStyle(.bordered)
+            .accessibilityHint("Telefonun Ayarlar uygulamasında bu uygulamanın sayfasını açar")
+        }
+        .padding()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
     @ViewBuilder
     private var permissionButtons: some View {
         Button {
@@ -468,8 +514,8 @@ struct DashboardView: View {
             toast = UndoToastData(message: "Bu çocuk için sayaç zaten açık.", undoTitle: nil)
             return
         }
-        timerStore.start(childId: id)
         let name = children.first(where: { $0.id == id })?.name ?? "Çocuk"
+        timerStore.start(childId: id, childName: name)
         toast = UndoToastData(message: name + " için sayaç başladı", undoTitle: nil)
     }
 
