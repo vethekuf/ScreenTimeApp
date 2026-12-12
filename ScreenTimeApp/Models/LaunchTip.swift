@@ -12,6 +12,32 @@ struct LaunchTip: Codable, Identifiable, Hashable {
     let source: String
     let evidence: String      // strong | moderate | limited | guideline | theory
     let doi: String?
+    // v1.2: hepsi isteğe bağlı (eski kayıtlarda yok). Ad değiştirmeyin; JSON anahtarlarıdır.
+    let title: String?
+    let topic: String?
+    /// "guclu" | "uzman" | "yeni"
+    let evidenceTag: String?
+    let ageMinMonths: Int?
+    let ageMaxMonths: Int?
+    let pmid: String?
+    let sourceIds: [String]?
+
+    /// Üç seviyeli kanıt etiketi. evidenceTag yoksa eski "evidence" anahtarından varsayılan eşleme.
+    var tier: EvidenceTier {
+        EvidenceTier(contentTag: evidenceTag) ?? EvidenceTier(legacyKey: evidence)
+    }
+
+    /// Liste ve kartlarda gösterilen başlık
+    var displayTitle: String {
+        if let title, !title.isEmpty { return title }
+        return cause
+    }
+
+    /// Yaş aralığına uyuyor mu? Yaş bilinmiyorsa her ipucu uyar.
+    func fits(ageMonths: Int?) -> Bool {
+        guard let m = ageMonths else { return true }
+        return m >= (ageMinMonths ?? 0) && m <= (ageMaxMonths ?? 216)
+    }
 
     var isPositive: Bool { polarity == "positive" }
 
@@ -21,33 +47,17 @@ struct LaunchTip: Codable, Identifiable, Hashable {
 
     var polarityIcon: String { isPositive ? "arrow.up.heart.fill" : "exclamationmark.triangle.fill" }
 
-    var evidenceLabel: String {
-        switch evidence {
-        case "strong": return "Güçlü kanıt (deneysel çalışma / meta-analiz)"
-        case "moderate": return "Orta düzey kanıt (uzun süreli izlem / geniş örneklem)"
-        case "limited": return "Sınırlı kanıt (küçük ya da tek çalışma)"
-        case "guideline": return "Resmî kılavuz önerisi"
-        default: return "Kuramsal çerçeve / uzman görüşü"
-        }
-    }
+    /// "Güçlü bilgi: Birçok araştırmada tekrar gösterilmiş" (emoji yok; simge ayrı)
+    var evidenceLabel: String { tier.title + ": " + tier.explanation }
 
-    var evidenceShort: String {
-        switch evidence {
-        case "strong": return "Güçlü kanıt"
-        case "moderate": return "Orta kanıt"
-        case "limited": return "Sınırlı kanıt"
-        case "guideline": return "Kılavuz"
-        default: return "Kuramsal"
-        }
-    }
+    /// "Güçlü bilgi" / "Uzman önerisi" / "Yeni bulgu"
+    var evidenceShort: String { tier.title }
 
     var evidenceIcon: String {
-        switch evidence {
-        case "strong": return "checkmark.seal.fill"
-        case "moderate": return "checkmark.circle.fill"
-        case "limited": return "questionmark.circle.fill"
-        case "guideline": return "building.columns.fill"
-        default: return "lightbulb.fill"
+        switch tier {
+        case .strong: return "checkmark.seal.fill"
+        case .expert: return "building.columns.fill"
+        case .emerging: return "magnifyingglass.circle.fill"
         }
     }
 
@@ -63,6 +73,7 @@ struct LaunchTip: Codable, Identifiable, Hashable {
         case "İçerik ve Reklam": return "play.rectangle.fill"
         case "Aile ve Ebeveyn": return "person.3.fill"
         case "Geçişler ve Sınırlar": return "timer"
+        case "Olumlu Kullanım": return "hand.thumbsup.fill"
         default: return "sparkles"
         }
     }

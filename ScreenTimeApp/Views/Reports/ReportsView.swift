@@ -24,26 +24,39 @@ extension AnalysisReport.ReportType {
     }
 }
 
-/// Açık olan rapor ve başlangıç bölümü
+/// Açık olan rapor, başlangıç bölümü ve kip
 struct PresentedReport: Identifiable {
     let id = UUID()
     let report: AnalysisReport
     let section: Int
+    let mode: ReportDetailView.Mode
 }
 
+/// Raporlar sekmesi. List tabanlıdır: kaydırarak, bağlam menüsüyle ve VoiceOver eylemiyle silme (hepsi onaylı).
+/// "Raporu Görüntüle" her zaman önizleme açar; kaydetme yalnız detaydaki "Raporu Kaydet" ile yapılır.
 struct ReportsView: View {
     @Environment(\.modelContext) private var modelContext
     @EnvironmentObject private var router: AppRouter
     @Query(sort: \ChildProfile.createdAt) private var children: [ChildProfile]
     @Query(sort: \AnalysisReport.generatedAt, order: .reverse) private var reports: [AnalysisReport]
-    @Query(sort: \ScreenSession.startTime, order: .reverse) private var sessions: [ScreenSession]
+
     @State private var selectedReportType: AnalysisReport.ReportType = .weekly
     @State private var isGenerating = false
     @State private var presented: PresentedReport?
-    @State private var showNoChildAlert = false
     @State private var pendingRequest: AppRouter.ReportRequest?
     @State private var showAllReports = false
+    /// nil: henüz hesaplanmadı
+    @State private var periodHasRecords: Bool?
+
+    // Silme
     @State private var reportPendingDelete: AnalysisReport?
+    @State private var showDeleteDialog = false
+    @State private var deleteAfterDismiss: AnalysisReport?
+    @State private var errorMessage: String?
+    @State private var toast: UndoToastData?
+    @State private var shareTarget: AnalysisReport?
+
+    init() {}
 
     private var selectedChild: ChildProfile? {
         children.first(where: { $0.id == router.selectedChildId }) ?? children.first
@@ -58,61 +71,36 @@ struct ReportsView: View {
         return reports.filter { $0.childId == child.id }
     }
 
+    private var visibleReports: [AnalysisReport] {
+        showAllReports ? childReports : Array(childReports.prefix(5))
+    }
+
+    /// Yeniden kontrol anahtarı: çocuk + dönem
+    private var refreshKey: String {
+        (selectedChild?.id.uuidString ?? "-") + "|" + selectedReportType.rawValue
+    }
+
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 20) {
-                    if children.isEmpty {
-                        VStack(spacing: 8) {
-                            Image(systemName: "person.crop.circle.badge.plus")
-                                .font(.largeTitle)
-                                .foregroundStyle(.secondary)
-                                .accessibilityHidden(true)
-                            Text("Rapor oluşturmak için önce Ayarlar'dan bir çocuk profili ekleyin.")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                                .multilineTextAlignment(.center)
-                            Button("Ayarlara Git") { router.go(to: .settings) }
-                                .buttonStyle(.bordered)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding()
-                        .background(Color(.systemGray6))
-                        .clipShape(RoundedRectangle(cornerRadius: 16))
-                    } else {
-                        ChildSelectorView(selectedChild: selectedChildBinding, children: children)
-                    }
-
-                    ReportTypeSelectorView(selectedType: $selectedReportType)
-
-                    GenerateReportButton(
-                        isGenerating: isGenerating,
-                        child: selectedChild,
-                        type: selectedReportType
-                    ) {
-                        generateReport(childId: selectedChild?.id, type: selectedReportType, section: 0, save: true)
-                    }
-
-                    if !childReports.isEmpty {
-                        ExistingReportsView(
-                            reports: showAllReports ? childReports : Array(childReports.prefix(5)),
-                            totalCount: childReports.count,
-                            showAll: $showAllReports,
-                            onSelect: { report in
-                                presented = PresentedReport(report: report, section: 0)
-                            },
-                            onDelete: { report in
-                                reportPendingDelete = report
-                            }
-                        )
-                    }
-
-                    QuickInsightsView(sessions: sessions, children: children)
+            List {
+                childSection
+                periodSection
+                if selectedChild != nil {
+                    actionSection
+                    savedSection
                 }
-                .padding()
+            }
+            .listStyle(.insetGrouped)
+            // Paylaşım sayfası rapor sayfasından ayrı seviyede (aynı görünümde iki sheet olmasın)
+            .sheet(item: $shareTarget) { report in
+                ReportShareOptionsView(report: report, child: children.first(where: { $0.id == report.childId }))
             }
             .navigationTitle("Raporlar")
-            .onAppear { handleRouterRequest() }
+            .onAppear {
+                refreshRecordState()
+                handleRouterRequest()
+            }
+            .onChange(of: refreshKey) { _, _ in refreshRecordState() }
             .onChange(of: router.reportRequest) { _, _ in handleRouterRequest() }
             .onChange(of: isGenerating) { _, generating in
                 // Hazırlanırken gelen istek kaybolmasın
@@ -121,29 +109,207 @@ struct ReportsView: View {
                     run(request)
                 }
             }
-            .sheet(item: $presented) { item in
-                ReportDetailView(report: item.report, initialSection: item.section)
+            .sheet(item: $presented, onDismiss: handleSheetDismiss) { item in
+                ReportDetailView(
+                    report: item.report,
+                    child: children.first(where: { $0.id == item.report.childId }),
+                    mode: item.mode,
+                    initialSection: item.section,
+                    onSave: { _ in
+                        Task { await NotificationManager.shared.dataDidChange(in: modelContext) }
+                    },
+                    onDeleteRequest: { report in
+                        deleteAfterDismiss = report
+                    }
+                )
             }
-            .alert("Çocuk profili yok", isPresented: $showNoChildAlert) {
-                Button("Ayarlara Git") { router.go(to: .settings) }
+            .confirmationDialog("Bu rapor silinsin mi?", isPresented: $showDeleteDialog,
+                                titleVisibility: .visible, presenting: reportPendingDelete) { report in
+                Button("Raporu Sil", role: .destructive) { deleteReport(report) }
+                Button("Vazgeç", role: .cancel) { reportPendingDelete = nil }
+            } message: { _ in
+                Text("Kayıtlı rapor silinir; ekran ve etkinlik kayıtlarınız etkilenmez.")
+            }
+            .alert("İşlem tamamlanamadı", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
                 Button("Tamam", role: .cancel) {}
             } message: {
-                Text("Rapor görüntülemek için önce bir çocuk profili ekleyin.")
+                Text(errorMessage ?? "")
             }
-            .confirmationDialog("Rapor silinsin mi?", isPresented: Binding(get: { reportPendingDelete != nil }, set: { if !$0 { reportPendingDelete = nil } }), titleVisibility: .visible) {
-                Button("Raporu Sil", role: .destructive) {
-                    if let report = reportPendingDelete {
-                        modelContext.delete(report)
-                        try? modelContext.save()
-                    }
-                    reportPendingDelete = nil
-                }
-                Button("Vazgeç", role: .cancel) { reportPendingDelete = nil }
-            } message: {
-                Text("Kayıtlı rapor silinir; izleme kayıtları etkilenmez.")
+            .overlay(alignment: .bottom) {
+                UndoToast(data: $toast) {}
             }
         }
     }
+
+    // MARK: - Bölümler
+
+    @ViewBuilder
+    private var childSection: some View {
+        if children.isEmpty {
+            Section {
+                VStack(spacing: 10) {
+                    Image(systemName: "person.crop.circle.badge.plus")
+                        .font(.largeTitle)
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                    Text("Rapor için bir çocuk profili gerekli")
+                        .font(.headline)
+                    Text("Ayarlar'dan çocuğunuzun profilini ekleyin.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                    Button("Çocuk Ekle") { router.go(to: .settings) }
+                        .buttonStyle(.borderedProminent)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+            }
+        } else {
+            Section {
+                ChildSelectorView(selectedChild: selectedChildBinding, children: children)
+                    .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
+                if children.count >= 2 {
+                    NavigationLink {
+                        FamilyOverviewView()
+                    } label: {
+                        Label("Tüm Aile", systemImage: "person.3.fill")
+                    }
+                }
+            } header: {
+                Text("Kimin raporu?")
+            }
+        }
+    }
+
+    private var periodSection: some View {
+        Section {
+            ReportPeriodPicker(selection: $selectedReportType)
+        } header: {
+            Text("Dönem")
+        } footer: {
+            Text(selectedReportType == .daily ? "Bugün 00:00'dan şu ana kadar." : "Bugün dahil son " + String(selectedReportType.days) + " takvim günü.")
+        }
+    }
+
+    @ViewBuilder
+    private var actionSection: some View {
+        Section {
+            if periodHasRecords == false {
+                ReportEmptyStateView(
+                    type: selectedReportType,
+                    canMarkScreenFree: canMarkToday,
+                    onAddScreen: { router.openRecordEntry(.screen) },
+                    onAddScreenFree: { router.openRecordEntry(.screenFree) },
+                    onMarkScreenFree: markTodayScreenFree
+                )
+            } else {
+                Button {
+                    generatePreview(childId: selectedChild?.id, type: selectedReportType, section: 0)
+                } label: {
+                    HStack {
+                        Spacer()
+                        if isGenerating {
+                            ProgressView()
+                                .padding(.trailing, 8)
+                        }
+                        Text(isGenerating ? "Hazırlanıyor..." : "Raporu Görüntüle")
+                            .fontWeight(.semibold)
+                        Spacer()
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .disabled(isGenerating || selectedChild == nil)
+                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+            }
+        } footer: {
+            if periodHasRecords != false {
+                Text("Rapor önce önizleme olarak açılır; saklamak isterseniz \"Raporu Kaydet\"e basın.")
+            }
+        }
+    }
+
+    private var savedSection: some View {
+        Section {
+            if childReports.isEmpty {
+                Text("Henüz kaydedilmiş rapor yok.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(visibleReports) { report in
+                Button {
+                    presented = PresentedReport(report: report, section: 0, mode: .saved)
+                } label: {
+                    ReportListRow(report: report)
+                }
+                .buttonStyle(.plain)
+                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                    Button(role: .destructive) {
+                        askDelete(report, fromContextMenu: false)
+                    } label: {
+                        Label("Sil", systemImage: "trash")
+                    }
+                }
+                .contextMenu {
+                    Button {
+                        shareTarget = report
+                    } label: {
+                        Label("Paylaş", systemImage: "square.and.arrow.up")
+                    }
+                    Button(role: .destructive) {
+                        askDelete(report, fromContextMenu: true)
+                    } label: {
+                        Label("Sil", systemImage: "trash")
+                    }
+                }
+                .accessibilityAction(named: "Sil") {
+                    askDelete(report, fromContextMenu: false)
+                }
+            }
+            if childReports.count > 5 {
+                Button(showAllReports ? "Daha az göster" : "Tümünü göster (" + String(childReports.count) + ")") {
+                    showAllReports.toggle()
+                }
+                .font(.subheadline)
+            }
+        } header: {
+            Text("Kaydedilmiş Raporlar (" + String(childReports.count) + ")")
+        } footer: {
+            Text("Kaydedilmiş rapor, kaydedildiği andaki durumu gösterir. Silmek için sola kaydırın.")
+        }
+    }
+
+    // MARK: - Kayıt durumu
+
+    private var canMarkToday: Bool {
+        guard let child = selectedChild else { return false }
+        return ScreenFreeDayService.canMark(childId: child.id, day: Date(), childAgeMonths: child.ageInMonths, in: modelContext)
+    }
+
+    private func refreshRecordState() {
+        guard let child = selectedChild else {
+            periodHasRecords = nil
+            return
+        }
+        let generator = ReportGenerator(modelContext: modelContext)
+        periodHasRecords = generator.hasAnyRecord(childId: child.id, type: selectedReportType)
+    }
+
+    private func markTodayScreenFree() {
+        guard let child = selectedChild else { return }
+        do {
+            try ScreenFreeDayService.mark(childId: child.id, day: Date(), in: modelContext)
+            Task { await NotificationManager.shared.dataDidChange(in: modelContext) }
+            refreshRecordState()
+            if periodHasRecords == true {
+                generatePreview(childId: child.id, type: selectedReportType, section: 0)
+            }
+        } catch {
+            errorMessage = "Gün ekransız olarak işaretlenemedi: " + error.localizedDescription
+        }
+    }
+
+    // MARK: - Yönlendirici istekleri (bildirim, Bugün)
 
     private func handleRouterRequest() {
         guard let request = router.reportRequest else { return }
@@ -161,437 +327,173 @@ struct ReportsView: View {
             router.selectedChildId = id
         }
         guard let child = children.first(where: { $0.id == request.childId }) ?? selectedChild else {
-            showNoChildAlert = true
             return
         }
-        generateReport(childId: child.id, type: request.type, section: request.section, save: false)
+        // Aynı kural: dönemde kayıt yoksa rapor açılmaz, boş durum gösterilir
+        let generator = ReportGenerator(modelContext: modelContext)
+        let hasRecords = generator.hasAnyRecord(childId: child.id, type: request.type)
+        periodHasRecords = hasRecords
+        guard hasRecords else { return }
+        generatePreview(childId: child.id, type: request.type,
+                        section: ReportDetailView.section(forLegacyIndex: request.section))
     }
 
-    /// Raporu oluşturur. `save` true ise "Kaydedilmiş Raporlar" listesine eklenir.
-    private func generateReport(childId: UUID?, type: AnalysisReport.ReportType, section: Int, save: Bool) {
+    /// Raporu oluşturur ve önizleme olarak açar. KAYDETMEZ.
+    private func generatePreview(childId: UUID?, type: AnalysisReport.ReportType, section: Int) {
         guard let child = children.first(where: { $0.id == childId }), !isGenerating else { return }
         isGenerating = true
         Task { @MainActor in
             let generator = ReportGenerator(modelContext: modelContext)
+            guard generator.hasAnyRecord(childId: child.id, type: type) else {
+                periodHasRecords = false
+                isGenerating = false
+                return
+            }
             let report = await generator.generateReport(for: child, type: type)
-            if save {
-                modelContext.insert(report)
-                try? modelContext.save()
-            }
             isGenerating = false
-            presented = PresentedReport(report: report, section: section)
+            presented = PresentedReport(report: report, section: section, mode: .preview)
+        }
+    }
+
+    // MARK: - Silme
+
+    private func askDelete(_ report: AnalysisReport, fromContextMenu: Bool) {
+        reportPendingDelete = report
+        if fromContextMenu {
+            // Bağlam menüsü kapanırken diyalog sunulamayabiliyor: kısa bekleme
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { showDeleteDialog = true }
+        } else {
+            showDeleteDialog = true
+        }
+    }
+
+    /// Detay sayfası tamamen kapandıktan sonra çağrılır (silinmiş modele erişim çökmesi olmasın).
+    private func handleSheetDismiss() {
+        if let report = deleteAfterDismiss {
+            deleteAfterDismiss = nil
+            deleteReport(report)
+        }
+    }
+
+    private func deleteReport(_ report: AnalysisReport) {
+        reportPendingDelete = nil
+        if shareTarget?.id == report.id { shareTarget = nil }
+        modelContext.delete(report)
+        do {
+            try modelContext.save()
+            toast = UndoToastData(message: "Rapor silindi.", undoTitle: nil)
+            Task { await NotificationManager.shared.dataDidChange(in: modelContext) }
+        } catch {
+            modelContext.rollback()
+            errorMessage = "Rapor silinemedi: " + error.localizedDescription
         }
     }
 }
 
-struct ReportTypeSelectorView: View {
-    @Binding var selectedType: AnalysisReport.ReportType
+// MARK: - Dönem seçici
+
+/// "Bugün / 7 Gün / 30 Gün" + "Diğer" menüsü (3 ve 15 gün). Beşli segment büyük yazıda sığmıyor.
+private struct ReportPeriodPicker: View {
+    @Binding var selection: AnalysisReport.ReportType
+
+    private let mainTypes: [AnalysisReport.ReportType] = [.daily, .weekly, .monthly]
+    private let otherTypes: [AnalysisReport.ReportType] = [.threeDays, .biweekly]
+
+    private var isOther: Bool { otherTypes.contains(selection) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Rapor Dönemi")
-                .font(.headline)
-
-            Picker("Rapor Dönemi", selection: $selectedType) {
-                ForEach(AnalysisReport.ReportType.allCases, id: \.self) { type in
-                    Text(type.shortName).tag(type)
-                }
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                segmented
+                otherMenu
             }
-            .pickerStyle(.segmented)
-
-            Text(selectedType == .daily ? "Bugün 00:00'dan şu ana kadar." : "Bugün dahil son \(selectedType.days) takvim günü.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-        .padding()
-        .background(Color(.systemGray6))
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-    }
-}
-
-struct GenerateReportButton: View {
-    let isGenerating: Bool
-    let child: ChildProfile?
-    let type: AnalysisReport.ReportType
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack {
-                Spacer()
-                if isGenerating {
-                    ProgressView().padding(.trailing, 8)
-                }
-                Text(isGenerating ? "Hazırlanıyor..." : "\(child?.name ?? "Çocuk") için \(type.title) Oluştur")
-                    .fontWeight(.semibold)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                Spacer()
+            VStack(alignment: .leading, spacing: 8) {
+                segmented
+                otherMenu
             }
         }
-        .disabled(child == nil || isGenerating)
-        .buttonStyle(.borderedProminent)
-        .controlSize(.large)
     }
-}
 
-struct ExistingReportsView: View {
-    let reports: [AnalysisReport]
-    let totalCount: Int
-    @Binding var showAll: Bool
-    let onSelect: (AnalysisReport) -> Void
-    let onDelete: (AnalysisReport) -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Kaydedilmiş Raporlar (\(totalCount))")
-                .font(.headline)
-
-            ForEach(reports) { report in
-                ReportListItemView(report: report) {
-                    onSelect(report)
-                }
-                .contextMenu {
-                    Button(role: .destructive) {
-                        onDelete(report)
-                    } label: {
-                        Label("Raporu Sil", systemImage: "trash")
-                    }
-                }
+    private var segmented: some View {
+        Picker("Rapor dönemi", selection: $selection) {
+            ForEach(mainTypes, id: \.self) { type in
+                Text(type.shortName).tag(type)
             }
-
-            if totalCount > 5 {
-                Button(showAll ? "Daha az göster" : "Tümünü göster (\(totalCount))") {
-                    showAll.toggle()
-                }
-                .font(.subheadline)
+            if isOther {
+                Text(selection.shortName).tag(selection)
             }
-
-            Text("Kaydedilmiş rapor, oluşturulduğu andaki durumu gösterir. Silmek için rapora basılı tutun.")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
         }
-        .padding()
-        .background(Color(.systemGray6))
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-    }
-}
-
-struct ReportListItemView: View {
-    let report: AnalysisReport
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(report.reportType.title)
-                        .font(.subheadline)
-                        .fontWeight(.medium)
-
-                    Text("\(report.periodStart.formatted(date: .abbreviated, time: .omitted)) – \(report.periodEnd.formatted(date: .abbreviated, time: .omitted))")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-
-                    Text("Oluşturuldu: \(report.generatedAt.formatted(date: .abbreviated, time: .shortened))")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-
-                    HStack(spacing: 16) {
-                        Label("\(report.totalScreenTimeMinutes) dk", systemImage: "clock")
-                        Label("%\(Int((report.coViewingRate * 100).rounded())) birlikte", systemImage: "person.2")
-                        Label("\(report.warnings.count) uyarı", systemImage: "exclamationmark.triangle")
-                    }
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                }
-
-                Spacer()
-
-                Image(systemName: "chevron.right")
-                    .foregroundStyle(.secondary)
-                    .accessibilityHidden(true)
-            }
-            .padding()
-            .background(Color(.systemBackground))
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-}
-// MARK: - Hızlı İpuçları (tüm çocuklar için genel)
-struct QuickInsightsView: View {
-    let sessions: [ScreenSession]
-    let children: [ChildProfile]
-    @State private var topic: GeneralInsight.Topic?
-    @State private var selected: GeneralInsight?
-
-    private var insights: [GeneralInsight] {
-        GeneralInsights.daily(count: 3, topic: topic)
+        .pickerStyle(.segmented)
     }
 
-    /// Son 7 günde tüm çocuklar için genel tablo
-    private var weekStats: (avgPerChild: Int, coViewing: Int, evening: Int)? {
-        guard !children.isEmpty else { return nil }
-        let (start, end) = ReportGenerator.period(for: .weekly)
-        let recent = sessions.filter { $0.overlaps(from: start, to: end) }
-        guard !recent.isEmpty else { return nil }
-        let total = recent.reduce(0) { $0 + $1.minutes(from: start, to: end) }
-        let coMinutes = recent.filter(\.coViewing).reduce(0) { $0 + $1.minutes(from: start, to: end) }
-        let avg = Int((Double(total) / 7.0 / Double(max(1, children.count))).rounded())
-        let co = total > 0 ? Int((Double(coMinutes) / Double(total) * 100).rounded()) : 0
-        let cal = Calendar.current
-        let evening = recent.filter { s in
-            let endHour = cal.component(.hour, from: s.endTime)
-            return endHour >= 19 || endHour < 6 || !cal.isDate(s.startTime, inSameDayAs: s.endTime)
-        }.count
-        return (avg, co, evening)
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("Hızlı İpuçları")
-                    .font(.headline)
-                Spacer()
-                NavigationLink {
-                    GeneralInsightsListView()
-                } label: {
-                    Text("Tümü")
-                        .font(.subheadline)
-                }
-            }
-            Text("Tüm çocuklar için geçerli, bilimsel kaynaklı öneriler. Her gün yenilenir.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    TopicChip(title: "Bugün", icon: "sparkles", color: .blue, isSelected: topic == nil) { topic = nil }
-                    ForEach(GeneralInsight.Topic.allCases) { t in
-                        TopicChip(title: t.rawValue, icon: t.icon, color: t.color, isSelected: topic == t) { topic = t }
-                    }
-                }
-            }
-
-            if let stats = weekStats {
-                HStack(spacing: 10) {
-                    MiniStat(value: "\(stats.avgPerChild) dk", label: "Çocuk başı günlük ort.", color: stats.avgPerChild <= 60 ? .green : .orange)
-                    MiniStat(value: "%\(stats.coViewing)", label: "Birlikte izlenen süre", color: stats.coViewing >= 50 ? .green : .orange)
-                    MiniStat(value: "\(stats.evening)", label: "19:00 sonrası biten kayıt", color: stats.evening == 0 ? .green : .orange)
-                }
-            }
-
-            ForEach(insights) { insight in
+    private var otherMenu: some View {
+        Menu {
+            ForEach(otherTypes, id: \.self) { type in
                 Button {
-                    selected = insight
+                    selection = type
                 } label: {
-                    InsightCardView(insight: insight)
+                    if type == selection {
+                        Label(type.shortName, systemImage: "checkmark")
+                    } else {
+                        Text(type.shortName)
+                    }
                 }
-                .buttonStyle(.plain)
             }
+        } label: {
+            Label("Diğer", systemImage: "ellipsis.circle")
+                .labelStyle(.titleAndIcon)
         }
-        .padding()
-        .background(Color(.systemGray6))
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-        .sheet(item: $selected) { insight in
-            GeneralInsightDetailView(insight: insight)
-        }
+        .fixedSize()
     }
 }
 
-struct TopicChip: View {
-    let title: String
-    let icon: String
-    let color: Color
-    let isSelected: Bool
-    let action: () -> Void
+// MARK: - Kayıtlı rapor satırı
 
-    var body: some View {
-        Button(action: action) {
-            Label(title, systemImage: icon)
-                .font(.caption.weight(.semibold))
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .foregroundStyle(isSelected ? Color.white : color)
-                .background(Capsule().fill(isSelected ? color : color.opacity(0.12)))
-        }
-        .buttonStyle(.plain)
+private struct ReportListRow: View {
+    let report: AnalysisReport
+
+    private var periodText: String {
+        let start = report.periodStart.formatted(.dateTime.day().month(.abbreviated))
+        let end = report.periodEnd.formatted(.dateTime.day().month(.abbreviated))
+        return report.reportType == .daily ? end : start + " – " + end
     }
-}
 
-struct MiniStat: View {
-    let value: String
-    let label: String
-    let color: Color
-
-    var body: some View {
-        VStack(spacing: 2) {
-            Text(value)
-                .font(.headline)
-                .foregroundStyle(color)
-            Text(label)
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .lineLimit(2)
+    private var summaryText: String {
+        var parts: [String] = []
+        if report.reportType == .daily {
+            parts.append(DaySummaryService.formatDuration(report.totalScreenTimeMinutes) + " ekran")
+        } else {
+            parts.append(DaySummaryService.formatDuration(Int(report.averageDailyMinutes.rounded())) + "/gün ekran")
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 8)
-        .background(Color(.systemBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 10))
+        if report.extrasJSON != nil {
+            parts.append(DaySummaryService.formatDuration(report.extras.screenFreeMinutes) + " ekransız")
+        }
+        return parts.joined(separator: " · ")
     }
-}
-
-struct InsightCardView: View {
-    let insight: GeneralInsight
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: insight.topic.icon)
-                .font(.title3)
-                .foregroundStyle(insight.topic.color)
-                .frame(width: 32)
-
+        HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(insight.title)
-                    .font(.subheadline)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(.primary)
-                Text(insight.body)
+                Text(report.reportType.title)
+                    .font(.subheadline.weight(.semibold))
+                Text(periodText)
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .lineLimit(3)
-                HStack(spacing: 6) {
-                    Text(insight.evidence.rawValue)
-                        .font(.caption2.weight(.semibold))
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(insight.evidence.color.opacity(0.15))
-                        .foregroundStyle(insight.evidence.color)
-                        .clipShape(Capsule())
-                    Text(insight.source)
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
-                        .lineLimit(1)
-                }
+                Text("Kaydedildi: " + report.generatedAt.formatted(date: .abbreviated, time: .shortened))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                Text(summaryText)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
-
-            Spacer(minLength: 0)
+            Spacer(minLength: 8)
             Image(systemName: "chevron.right")
                 .font(.caption)
                 .foregroundStyle(.tertiary)
                 .accessibilityHidden(true)
         }
-        .padding()
-        .background(Color(.systemBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
         .contentShape(Rectangle())
-    }
-}
-
-struct GeneralInsightDetailView: View {
-    @Environment(\.dismiss) private var dismiss
-    let insight: GeneralInsight
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    Label(insight.topic.rawValue, systemImage: insight.topic.icon)
-                        .font(.caption.weight(.semibold))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(insight.topic.color.opacity(0.15))
-                        .foregroundStyle(insight.topic.color)
-                        .clipShape(Capsule())
-
-                    Text(insight.title)
-                        .font(.title2.weight(.bold))
-
-                    Text(insight.body)
-                        .font(.body)
-
-                    VStack(alignment: .leading, spacing: 6) {
-                        Label("Ne yapabilirsiniz?", systemImage: "lightbulb.fill")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.orange)
-                        Text(insight.action)
-                            .font(.subheadline)
-                    }
-                    .padding()
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.orange.opacity(0.1))
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
-
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(insight.evidence.rawValue)
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(insight.evidence.color)
-                        Text("Kaynak: \(insight.source)")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .textSelection(.enabled)
-                        if let url = insight.doiURL {
-                            Link(destination: url) {
-                                Label("Makaleyi aç", systemImage: "arrow.up.right.square")
-                                    .font(.caption.weight(.semibold))
-                            }
-                        }
-                    }
-                    .padding()
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color(.secondarySystemBackground))
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
-
-                    Text("Genel bilgilendirme amaçlıdır; tıbbi tavsiye yerine geçmez.")
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
-                }
-                .padding()
-            }
-            .navigationTitle("İpucu")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Kapat") { dismiss() }
-                }
-            }
-        }
-    }
-}
-
-struct GeneralInsightsListView: View {
-    @State private var selected: GeneralInsight?
-
-    var body: some View {
-        List {
-            ForEach(GeneralInsight.Topic.allCases) { topic in
-                Section {
-                    ForEach(GeneralInsights.all.filter { $0.topic == topic }) { insight in
-                        Button {
-                            selected = insight
-                        } label: {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(insight.title)
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(.primary)
-                                Text(insight.source)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                } header: {
-                    Label(topic.rawValue, systemImage: topic.icon)
-                }
-            }
-        }
-        .navigationTitle("Tüm İpuçları")
-        .navigationBarTitleDisplayMode(.inline)
-        .sheet(item: $selected) { insight in
-            GeneralInsightDetailView(insight: insight)
-        }
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Raporu açmak için iki kez dokunun")
     }
 }

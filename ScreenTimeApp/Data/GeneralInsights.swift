@@ -1,16 +1,42 @@
 import SwiftUI
 
-/// Raporlar sayfasındaki "Hızlı İpuçları": tüm çocuklar için geçerli,
-/// hakemli çalışmalara veya resmî kılavuzlara dayanan genel bilgiler.
+/// İpuçları Kitaplığı (TipsLibraryView) genel bilgileri: hakemli çalışmalara veya resmî
+/// kılavuzlara dayanır. Kalıcı veri DEĞİLDİR (yalnız kodda), alanlar güvenle değiştirilebilir.
+/// Tek kalıp: Başlık / Durum (`situation`) / Neden önemli (`whyItMatters`) /
+/// Bugün ne yapabilirsiniz (`todayAction`) / Kaynak (`source`, `fullCitation`, `doi`, `tier`).
 struct GeneralInsight: Identifiable, Hashable {
     let id: String
     let topic: Topic
     let title: String
+    /// Durum / bulgu metni (eski adı korunur; `situation` ile okunur)
     let body: String
+    /// Bugün ne yapabilirsiniz (eski adı korunur; `todayAction` ile okunur)
     let action: String
     let source: String
     let doi: String?
     let evidence: Evidence
+    // İsteğe bağlı yeni alanlar (memberwise init'te varsayılanlı)
+    var whyItMatters: String? = nil
+    var fullCitation: String? = nil
+    var minAgeMonths: Int = 0
+    var maxAgeMonths: Int = 216
+
+    var situation: String { body }
+    var todayAction: String { action }
+
+    /// Üç seviyeli kanıt etiketi (resmî kılavuz → Uzman önerisi)
+    var tier: EvidenceTier {
+        switch evidence {
+        case .guideline: return .expert
+        case .strong: return .strong
+        case .moderate, .limited: return .emerging
+        }
+    }
+
+    func fits(ageMonths: Int?) -> Bool {
+        guard let m = ageMonths else { return true }
+        return m >= minAgeMonths && m <= maxAgeMonths
+    }
 
     enum Topic: String, CaseIterable, Identifiable {
         case limits = "Süre"
@@ -61,8 +87,8 @@ struct GeneralInsight: Identifiable, Hashable {
     }
 
     var doiURL: URL? {
-        guard let doi else { return nil }
-        return URL(string: "https://doi.org/\(doi)")
+        guard let doi, !doi.isEmpty else { return nil }
+        return URL(string: "https://doi.org/" + doi)
     }
 }
 
@@ -72,11 +98,11 @@ enum GeneralInsights {
         GeneralInsight(id: "GI-01", topic: .limits, title: "2-5 yaş için günde en fazla 1 saat",
                        body: "Amerikan Pediatri Akademisi ve Dünya Sağlık Örgütü, 2-5 yaş çocuklar için günlük ekran süresinin 1 saati geçmemesini, daha azının daha iyi olduğunu önerir.",
                        action: "Günlük limiti çocuk profilinden 60 dakika veya altına ayarlayın.",
-                       source: "AAP, 2016 · Pediatrics; DSÖ, 2019", doi: "10.1542/peds.2016-2591", evidence: .guideline),
+                       source: "AAP, 2016 · Pediatrics; DSÖ, 2019", doi: "10.1542/peds.2016-2591", evidence: .guideline, minAgeMonths: 24, maxAgeMonths: 71),
         GeneralInsight(id: "GI-02", topic: .limits, title: "2 yaş altında ekran yerine etkileşim",
                        body: "18-24 ay altındaki çocuklarda görüntülü konuşma dışında ekran kullanımı önerilmez. Bu dönemde dil ve bağlanma, yüz yüze etkileşimle gelişir.",
                        action: "Görüntülü aramaları büyükanne-büyükbabayla bağ kurmak için kullanın.",
-                       source: "AAP, 2016 · Pediatrics; Kanada Pediatri Derneği, 2017", doi: "10.1542/peds.2016-2591", evidence: .guideline),
+                       source: "AAP, 2016 · Pediatrics; Kanada Pediatri Derneği, 2017", doi: "10.1542/peds.2016-2591", evidence: .guideline, minAgeMonths: 0, maxAgeMonths: 23),
         GeneralInsight(id: "GI-03", topic: .limits, title: "Erken ve fazla ekran, dil gelişimiyle ters ilişkili",
                        body: "42 çalışmanın meta-analizi, ekran süresi arttıkça ve ekrana başlama yaşı erkenleştikçe dil becerilerinin zayıfladığını gösterdi.",
                        action: "Ekran süresini kısaltıp yerine sohbet ve kitap koyun.",
@@ -119,11 +145,11 @@ enum GeneralInsights {
         GeneralInsight(id: "GI-12", topic: .together, title: "Videodan öğrenme sınırlıdır",
                        body: "6 yaş altındaki çocuklar yeni bilgiyi videodan, canlı bir kişiden öğrendikleri kadar iyi öğrenemez (video açığı).",
                        action: "Ekranda görüleni gerçek hayatta tekrar edin.",
-                       source: "Strouse ve Samson, 2021 · Child Development", doi: "10.1111/cdev.13429", evidence: .strong),
+                       source: "Strouse ve Samson, 2021 · Child Development", doi: "10.1111/cdev.13429", evidence: .strong, minAgeMonths: 0, maxAgeMonths: 71),
         GeneralInsight(id: "GI-13", topic: .together, title: "Durdurun, sorun, bağlayın",
                        body: "Ebeveynin izlerken videoyu durdurup soru sorması, okul öncesi çocukların videodan öğrendiği kelime ve bilgiyi belirgin biçimde artırdı.",
                        action: "“Sence şimdi ne olacak?” gibi açık uçlu sorular sorun.",
-                       source: "Strouse, O'Doherty ve Troseth, 2013 · Developmental Psychology", doi: nil, evidence: .strong),
+                       source: "Strouse, O'Doherty ve Troseth, 2013 · Developmental Psychology", doi: nil, evidence: .strong, minAgeMonths: 24, maxAgeMonths: 71),
         GeneralInsight(id: "GI-14", topic: .together, title: "Ebeveynin ekranı da önemli",
                        body: "Ebeveynin günlük ekran süresi, çocuğun ekran süresinin en güçlü belirleyicilerinden biridir.",
                        action: "Yemek ve oyun zamanında kendi telefonunuzu uzaklaştırın.",
@@ -132,7 +158,7 @@ enum GeneralInsights {
         GeneralInsight(id: "GI-15", topic: .emotion, title: "Sakinleştirmek için ekran vermeyin",
                        body: "Çocuğu sakinleştirmek için sık sık cihaz vermek, 3-5 yaş çocuklarda sonraki aylarda duygusal tepkiselliğin artmasıyla ilişkili bulundu.",
                        action: "Önce duyguyu adlandırın, birlikte nefes alın veya sarılın.",
-                       source: "Radesky ve ark., 2023 · JAMA Pediatrics", doi: "10.1001/jamapediatrics.2022.4793", evidence: .moderate),
+                       source: "Radesky ve ark., 2023 · JAMA Pediatrics", doi: "10.1001/jamapediatrics.2022.4793", evidence: .moderate, minAgeMonths: 24, maxAgeMonths: 71),
         GeneralInsight(id: "GI-16", topic: .emotion, title: "Öfke nöbetleri çoğunlukla kısadır",
                        body: "Küçük çocuklarda öfke nöbetlerinin büyük çoğunluğu birkaç dakika içinde kendiliğinden söner.",
                        action: "Sakin ve tutarlı kalın; sınırı ekranla değil, sakinlikle koruyun.",
@@ -141,7 +167,7 @@ enum GeneralInsights {
         GeneralInsight(id: "GI-17", topic: .body, title: "Günde en az 3 saat hareket",
                        body: "3-4 yaş çocuklar için günde en az 180 dakika fiziksel etkinlik önerilir; bunun en az 60 dakikası tempolu olmalıdır.",
                        action: "Ekran süresini bir oyun parkı veya dans saatiyle dengeleyin.",
-                       source: "Dünya Sağlık Örgütü (DSÖ), 2019", doi: nil, evidence: .guideline),
+                       source: "Dünya Sağlık Örgütü (DSÖ), 2019", doi: nil, evidence: .guideline, minAgeMonths: 36, maxAgeMonths: 59),
         GeneralInsight(id: "GI-18", topic: .body, title: "Açık hava gözü korur",
                        body: "Günde 40 dakika ek açık hava etkinliği, 3 yıl içinde miyopi (uzağı net görememe) gelişme oranını azalttı.",
                        action: "Her gün dışarıda oyun zamanı planlayın.",

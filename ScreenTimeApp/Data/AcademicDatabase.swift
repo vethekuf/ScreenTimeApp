@@ -108,10 +108,23 @@ struct AcademicDatabase {
             citation: "AAP Council on Communications and Media. Media and young minds. Pediatrics. 2016;138(5):e20162591.",
             doi: "10.1542/peds.2016-2591",
             year: 2016,
-            evidenceLevel: .strong,
+            // Kılavuz/uzman önerisi: "Uzman önerisi" etiketi aşağıdaki `tier` ile verilir.
+            evidenceLevel: .moderate,
             relevantContentTypes: ContentCategory.allCases,
             keyTakeaway: "Aile medya planı yapın; kuralları tüm yetişkinler aynı biçimde uygulasın.",
             applicableAgeRange: "2-5 yaş"
         ),
     ]
+}
+
+extension AcademicFinding {
+    /// Üç seviyeli kanıt etiketi. Kurum kılavuzları (AAP, DSÖ) "Uzman önerisi" sayılır.
+    var tier: EvidenceTier {
+        let c = citation.lowercased()
+        if c.contains("aap ") || c.contains("council on communications")
+            || c.contains("world health organization") || c.contains("who ") {
+            return .expert
+        }
+        return EvidenceTier(evidenceLevel)
+    }
 }

@@ -156,6 +156,11 @@ struct AcademicSourcesView: View {
                        note: "Eğitici uygulama seçiminde dört ilke.", doi: "10.1177/1529100615569721"),
     ]
 
+    /// activities_tr.json > kaynaklar (künyeye göre sıralı)
+    private var catalogSources: [CatalogSource] {
+        ContentCatalog.shared.sources.sorted { $0.kunye < $1.kunye }
+    }
+
     var body: some View {
         List {
             Section {
@@ -169,10 +174,30 @@ struct AcademicSourcesView: View {
             Section("Öne Çıkan Bilimsel Çalışmalar") {
                 ForEach(studies) { SourceRow(source: $0) }
             }
+            if !catalogSources.isEmpty {
+                Section {
+                    ForEach(catalogSources) { CatalogSourceRow(source: $0) }
+                } header: {
+                    Text("Ekransız Etkinlikler ve Aile Planı")
+                } footer: {
+                    Text("Etkinlik kazanım notları, gelişim alanı önerileri ve aile medya planı kuralları bu kaynaklara dayanır.")
+                }
+            }
             Section {
-                Text("Kanıt düzeyleri: **Güçlü** (randomize deney veya meta-analiz), **Orta** (uzun süreli izlem veya geniş örneklem), **Sınırlı** (küçük veya tek çalışma), **Kılavuz** (resmî kurum önerisi).")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                ForEach(EvidenceTier.allCases, id: \.self) { tier in
+                    VStack(alignment: .leading, spacing: 4) {
+                        EvidenceBadge(tier: tier)
+                        Text(tier.explanation)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.vertical, 2)
+                    .accessibilityElement(children: .combine)
+                }
+            } header: {
+                Text("Kanıt Etiketleri")
+            } footer: {
+                Text("Her ipucu ve önerinin yanında bu üç etiketten biri gösterilir. Araştırmaların çoğu ilişki gösterir; her çocukta aynı sonucu beklemek doğru değildir. Bilgiler genel bilgilendirme amaçlıdır, tıbbi tavsiye yerine geçmez.")
             }
         }
         .navigationTitle("Akademik Kaynaklar")
@@ -194,6 +219,30 @@ private struct SourceRow: View {
             if let doi = source.doi, let url = URL(string: "https://doi.org/\(doi)") {
                 Link(destination: url) {
                     Label("doi.org/\(doi)", systemImage: "arrow.up.right.square")
+                        .font(.caption)
+                }
+            }
+        }
+        .padding(.vertical, 4)
+    }
+}
+
+private struct CatalogSourceRow: View {
+    let source: CatalogSource
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(source.kunye)
+                .font(.subheadline)
+                .textSelection(.enabled)
+            if let url = source.doiURL, let doi = source.doi {
+                Link(destination: url) {
+                    Label("doi.org/" + doi, systemImage: "arrow.up.right.square")
+                        .font(.caption)
+                }
+            } else if let link = source.url, let url = URL(string: link), url.scheme == "https" {
+                Link(destination: url) {
+                    Label("Kaynağı aç", systemImage: "arrow.up.right.square")
                         .font(.caption)
                 }
             }

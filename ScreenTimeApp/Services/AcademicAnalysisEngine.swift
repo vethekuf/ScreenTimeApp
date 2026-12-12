@@ -172,7 +172,9 @@ class AcademicAnalysisEngine {
     ) {
         let context = session.context
 
-        if context == .tantrum {
+        // Eski "öfke nöbeti" bağlamı ve yeni "Sakinleştirme" amacı aynı uyarıda birleşir
+        // (başlık aynı olduğu için dönem içinde tekilleştirilir).
+        if context == .tantrum || session.reason == .calming {
             warnings.append(Warning(
                 title: "Sakinleştirmek İçin Ekran",
                 message: "Çocuğu sakinleştirmek için sık sık cihaz vermek, 3-5 yaş çocuklarda sonraki aylarda duygusal tepkiselliğin artmasıyla ilişkili bulundu (ilişki, neden-sonuç değildir).",
@@ -180,6 +182,17 @@ class AcademicAnalysisEngine {
                 relatedSessions: [session.id],
                 academicBasis: "Radesky ve ark. (2023) JAMA Pediatrics 177(1):62-70",
                 suggestedAction: "Önce duyguyu adlandırın, birlikte nefes alın veya sarılın; ekranı sakinleştirme aracı olarak kullanmamaya çalışın."
+            ))
+        }
+
+        if session.duringMeal == true {
+            warnings.append(Warning(
+                title: "Yemek Sırasında Ekran",
+                message: "Bu izleme yemek sırasında yapılmış. Televizyon izlerken yemek, çocuklarda daha düşük beslenme kalitesiyle ilişkili bulunmuştur; sofrada konuşma fırsatı da azalır.",
+                severity: .warning,
+                relatedSessions: [session.id],
+                academicBasis: "Avery, Anderson ve McCullough (2017) Maternal & Child Nutrition; AAP (2016)",
+                suggestedAction: "Yemek masasını ekransız alan yapın; yemekte günün nasıl geçtiğini sorun."
             ))
         }
 
@@ -280,6 +293,16 @@ class AcademicAnalysisEngine {
             warnings.append(Warning(
                 title: "Yatmadan Hemen Önce Ekran",
                 message: "Ekran \(left). Okul öncesi çocuklar akşam ışığına çok duyarlıdır; parlak ekran ışığı uyku hormonunu baskılayıp uykuya geçişi geciktirebilir.",
+                severity: .warning,
+                relatedSessions: [session.id],
+                academicBasis: "Hartstein ve ark. (2022) J Pineal Res 72(2):e12780; AAP (2016)",
+                suggestedAction: "Ekranı yatmadan en az 1 saat önce bitirin; son saati kitap ve sakin oyunla geçirin."
+            ))
+        } else if session.nearBedtime == true {
+            // Saat hesabı yakalamasa da ebeveyn "yatmadan önce" işaretlediyse aynı uyarı (aynı başlık → tekilleşir)
+            warnings.append(Warning(
+                title: "Yatmadan Hemen Önce Ekran",
+                message: "Bu kayıt yatmadan hemen önce olarak işaretlendi. Okul öncesi çocuklar akşam ışığına çok duyarlıdır; parlak ekran ışığı uyku hormonunu baskılayıp uykuya geçişi geciktirebilir.",
                 severity: .warning,
                 relatedSessions: [session.id],
                 academicBasis: "Hartstein ve ark. (2022) J Pineal Res 72(2):e12780; AAP (2016)",

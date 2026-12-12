@@ -1,97 +1,216 @@
 import SwiftUI
 import SwiftData
+import UIKit
+import UserNotifications
 
+/// "Bugün" sekmesi: günün özeti, hızlı kayıt, sayaç, günün akışı ve günün ipucu.
+/// AppRouter.pendingAction'ın TEK tüketicisidir.
 struct DashboardView: View {
     @Environment(\.modelContext) private var modelContext
-    @EnvironmentObject private var router: AppRouter
+    @ObservedObject private var router = AppRouter.shared
     @EnvironmentObject private var appSettings: AppSettingsManager
-    @Query(sort: \ChildProfile.createdAt) private var children: [ChildProfile]
-    @Query(sort: \ScreenSession.startTime, order: .reverse) private var sessions: [ScreenSession]
-    @State private var activeSheet: DashboardSheet?
-    @State private var editingSession: ScreenSession?
+    @ObservedObject private var timerStore = ScreenTimerStore.shared
+    @ObservedObject private var notificationManager = NotificationManager.shared
+    @ObservedObject private var launchSheets = LaunchSheetCoordinator.shared
 
-    enum DashboardSheet: String, Identifiable {
-        case addSession, addChild, deviceGuide
-        var id: String { rawValue }
+    @Query(sort: \ChildProfile.createdAt) private var children: [ChildProfile]
+    @Query private var sessions: [ScreenSession]
+    @Query private var activities: [ScreenFreeActivity]
+    @Query private var marks: [ScreenFreeDayMark]
+    @Query private var mediaPlans: [MediaPlan]
+
+    @AppStorage("home.permissionCardDismissed") private var permissionCardDismissed = false
+
+    @State private var activeSheet: DashboardSheet?
+    @State private var toast: UndoToastData?
+    @State private var undoAction: HomeUndoAction?
+    @State private var timerCancelChildId: UUID?
+    @State private var errorMessage: String?
+    @State private var cachedStreak = 0
+    @State private var fullFormOpenedAt: Date?
+
+    /// Bugün ekranı son 120 günü yükler (seri ve kutlama için yeterli; rozet sayfası tüm geçmişi kullanır).
+    static let historyDays = 120
+
+    init() {
+        let cutoff = Calendar.current.date(byAdding: .day, value: -DashboardView.historyDays,
+                                           to: Calendar.current.startOfDay(for: Date())) ?? Date.distantPast
+        _sessions = Query(filter: #Predicate<ScreenSession> { $0.endTime >= cutoff },
+                          sort: \ScreenSession.startTime, order: .reverse)
+        _activities = Query(filter: #Predicate<ScreenFreeActivity> { $0.startTime >= cutoff },
+                            sort: \ScreenFreeActivity.startTime, order: .reverse)
+        _marks = Query(filter: #Predicate<ScreenFreeDayMark> { $0.day >= cutoff },
+                       sort: \ScreenFreeDayMark.day, order: .reverse)
+        _mediaPlans = Query(sort: \MediaPlan.createdAt)
     }
+
+    enum DashboardSheet: Identifiable {
+        case addSession(childId: UUID?)
+        case addChild
+        case quickScreen(childId: UUID, start: Date, end: Date)
+        case detailedSession(childId: UUID, prefill: SessionPrefill)
+        case screenFree(childId: UUID?)
+        case editSession(ScreenSession)
+        case editActivity(ScreenFreeActivity)
+        case tip(LaunchTip)
+        case celebration(CatalogBadge)
+
+        var id: String {
+            switch self {
+            case .addSession: return "addSession"
+            case .addChild: return "addChild"
+            case .quickScreen(let childId, let start, _): return "quick-" + childId.uuidString + "-" + String(start.timeIntervalSince1970)
+            case .detailedSession(let childId, _): return "detailed-" + childId.uuidString
+            case .screenFree: return "screenFree"
+            case .editSession(let session): return "session-" + session.id.uuidString
+            case .editActivity(let activity): return "activity-" + activity.id.uuidString
+            case .tip(let tip): return "tip-" + tip.id
+            case .celebration(let badge): return "badge-" + badge.id
+            }
+        }
+    }
+
+    private enum HomeUndoAction {
+        case session(ScreenSession)
+        case activity(ScreenFreeActivity)
+    }
+
+    // MARK: - Türetilmiş veriler
 
     private var selectedChild: ChildProfile? {
         children.first(where: { $0.id == router.selectedChildId }) ?? children.first
     }
 
     private var selectedChildBinding: Binding<ChildProfile?> {
-        Binding(
-            get: { selectedChild },
-            set: { router.selectedChildId = $0?.id }
-        )
+        Binding(get: { selectedChild }, set: { router.selectedChildId = $0?.id })
     }
 
-    private var dayStart: Date { Calendar.current.startOfDay(for: Date()) }
-    private var dayEnd: Date { Calendar.current.date(byAdding: .day, value: 1, to: dayStart) ?? Date() }
+    private var ageMonths: Int? { selectedChild?.ageInMonths }
 
-    /// Bugünle kesişen kayıtlar (gece yarısını geçenler dahil)
-    private var todaySessions: [ScreenSession] {
+    private var todaySummary: DaySummary? {
+        guard let child = selectedChild else { return nil }
+        return DaySummaryService.summary(day: Date(), childId: child.id, sessions: sessions,
+                                         activities: activities, marks: marks,
+                                         dailyLimit: child.effectiveDailyLimit, ageMonths: child.ageInMonths)
+    }
+
+    private var timeline: [DayTimelineEntry] {
         guard let child = selectedChild else { return [] }
-        return sessions.filter { $0.childId == child.id && $0.overlaps(from: dayStart, to: dayEnd) }
+        return DaySummaryService.timeline(day: Date(), childId: child.id, sessions: sessions, activities: activities)
     }
 
     private var todayMinutesByChild: [UUID: Int] {
         var result: [UUID: Int] = [:]
-        for session in sessions where session.overlaps(from: dayStart, to: dayEnd) {
-            result[session.childId, default: 0] += session.minutes(from: dayStart, to: dayEnd)
+        for child in children {
+            let summary = DaySummaryService.summary(day: Date(), childId: child.id, sessions: sessions,
+                                                    activities: activities, marks: marks,
+                                                    ageMonths: child.ageInMonths)
+            result[child.id] = summary.screenMinutes
         }
         return result
     }
 
-    private var todayTotalMinutes: Int {
-        todaySessions.reduce(0) { $0 + $1.minutes(from: dayStart, to: dayEnd) }
+    private var lastSessionSummary: String? {
+        guard let child = selectedChild,
+              let last = sessions.first(where: { $0.childId == child.id }) else { return nil }
+        return last.specificContent + " · " + DaySummaryService.formatDuration(last.durationMinutes)
+            + " · " + last.deviceType.displayName
     }
 
-    private var todayLimit: Int {
-        selectedChild?.dailyLimitMinutes ?? 30
+    private var recentActivities: [RecentScreenFree] {
+        guard let child = selectedChild else { return [] }
+        let weekAgo = Date().addingTimeInterval(-14 * 86_400)
+        let recentOnes = activities.filter { $0.childId == child.id && $0.startTime >= weekAgo }
+        return ScreenFreeCatalog.recent(from: recentOnes, childId: child.id, limit: 4)
     }
+
+    private var timerEntries: [HomeTimerEntry] {
+        children.compactMap { child in
+            guard let started = timerStore.startedAt(childId: child.id) else { return nil }
+            return HomeTimerEntry(childId: child.id, childName: child.name, startedAt: started)
+        }
+    }
+
+    private var streakSignature: String {
+        let childPart = selectedChild?.id.uuidString ?? "-"
+        let latestSession = sessions.first?.updatedAt.timeIntervalSince1970 ?? 0
+        let latestActivity = activities.first?.updatedAt.timeIntervalSince1970 ?? 0
+        return "\(childPart)|\(sessions.count)|\(activities.count)|\(marks.count)|\(mediaPlans.count)|\(latestSession)|\(latestActivity)"
+    }
+
+    private var showPermissionCard: Bool {
+        !children.isEmpty && !permissionCardDismissed && notificationManager.authorizationStatus == .notDetermined
+    }
+
+    // MARK: - Görünüm
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 20) {
+                VStack(spacing: 16) {
                     if children.isEmpty {
                         WelcomeCard { activeSheet = .addChild }
                     } else {
-                        ChildSelectorView(selectedChild: selectedChildBinding, children: children, todayMinutes: todayMinutesByChild)
-                    }
+                        if children.count >= 2 {
+                            ChildSelectorView(selectedChild: selectedChildBinding, children: children,
+                                              todayMinutes: todayMinutesByChild)
+                        } else if let child = selectedChild {
+                            Text(child.name + " · " + child.ageText)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
 
-                    ProgressRingView(
-                        current: todayTotalMinutes,
-                        limit: todayLimit,
-                        guidelineMax: selectedChild?.guidelineMaxMinutes
-                    )
+                        if !timerEntries.isEmpty {
+                            HomeTimerCard(entries: timerEntries,
+                                          onStop: { stopTimer(childId: $0) },
+                                          onCancel: { timerCancelChildId = $0 })
+                        }
 
-                    QuickStatsView(sessions: todaySessions)
+                        if showPermissionCard {
+                            permissionCard
+                        }
 
-                    TodaysSessionsView(sessions: todaySessions) { session in
-                        editingSession = session
-                    }
+                        if let summary = todaySummary {
+                            HomeDaySummaryCard(summary: summary,
+                                               child: selectedChild,
+                                               streak: cachedStreak,
+                                               canMarkScreenFree: summary.screenMinutes == 0,
+                                               onMarkScreenFree: { markScreenFreeToday() },
+                                               onStreakTap: { router.openFamily(.badges(childId: selectedChild?.id)) })
 
-                    QuickActionsView(
-                        onAddSession: { activeSheet = .addSession },
-                        onWeeklyReport: { router.openReport(.weekly, section: 0, childId: selectedChild?.id) },
-                        onContentAnalysis: { router.openReport(.weekly, section: 1, childId: selectedChild?.id) },
-                        onDeviceGuide: { activeSheet = .deviceGuide }
-                    )
+                            HomeQuickRecordCard(
+                                lastSessionSummary: lastSessionSummary,
+                                recentActivities: recentActivities,
+                                showScreenFreeDayButton: !summary.isMarkedScreenFree && summary.screenMinutes == 0,
+                                isTimerRunning: selectedChild.map { timerStore.isRunning(childId: $0.id) } ?? false,
+                                onRepeatLast: { repeatLast(childId: nil) },
+                                onQuickMinutes: { openQuickScreen(minutes: $0) },
+                                onStartTimer: { startTimer(childId: nil) },
+                                onAddScreenFree: { openScreenFree(childId: nil) },
+                                onMarkScreenFreeDay: { markScreenFreeToday() },
+                                onRecentActivity: { addRecentActivity($0) }
+                            )
+                        }
 
-                    UpcomingReportsView(
-                        dailyReminderOn: appSettings.notificationsEnabled && appSettings.dailySummaryReminder,
-                        weeklyReminderOn: appSettings.notificationsEnabled && appSettings.weeklySummaryReminder
-                    ) { type in
-                        router.openReport(type, childId: selectedChild?.id)
+                        DayTimelineView(entries: timeline,
+                                        ageMonths: ageMonths,
+                                        onSelect: { select($0) },
+                                        onAddScreen: { activeSheet = .addSession(childId: selectedChild?.id) },
+                                        onAddScreenFree: { openScreenFree(childId: nil) })
+
+                        if let tip = tipOfTheDay {
+                            HomeTipCard(tip: tip) { activeSheet = .tip(tip) }
+                        }
                     }
                 }
                 .padding()
+                .padding(.bottom, 24)
             }
-            .navigationTitle("ScreenTime Analiz")
+            .background(Color(.systemGroupedBackground))
+            .navigationTitle("Bugün")
             .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
+                ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         Button {
                             activeSheet = .addChild
@@ -109,25 +228,137 @@ struct DashboardView: View {
                     }
                 }
             }
-            .onAppear { syncSelection() }
-            .onChange(of: children.map(\.id)) { _, _ in syncSelection() }
-            .sheet(item: $activeSheet) { sheet in
-                switch sheet {
-                case .addSession:
-                    NavigationStack {
-                        ModularDataEntryView(isPresentedAsSheet: true, initialChildId: selectedChild?.id) { activeSheet = nil }
-                    }
-                case .addChild:
-                    ChildProfileEditorView()
-                case .deviceGuide:
-                    DeviceSetupGuideView()
-                }
+            .overlay(alignment: .bottom) {
+                UndoToast(data: $toast) { performUndo() }
             }
-            .sheet(item: $editingSession) { session in
-                SessionEditorView(session: session)
+            .onAppear {
+                syncSelection()
+                consumePendingAction()
+            }
+            .onChange(of: children.map(\.id)) { _, _ in syncSelection() }
+            .onChange(of: router.pendingAction) { _, _ in consumePendingAction() }
+            .task(id: streakSignature) { refreshMotivation() }
+            .sheet(item: $activeSheet, onDismiss: { fullFormOpenedAt = nil }) { sheet in
+                sheetContent(sheet)
+            }
+            .confirmationDialog("Sayaç silinsin mi?",
+                                isPresented: Binding(get: { timerCancelChildId != nil },
+                                                     set: { if !$0 { timerCancelChildId = nil } }),
+                                titleVisibility: .visible,
+                                presenting: timerCancelChildId) { childId in
+                Button("Sayacı Sil", role: .destructive) {
+                    timerStore.cancel(childId: childId)
+                    timerCancelChildId = nil
+                }
+                Button("Devam Et", role: .cancel) { timerCancelChildId = nil }
+            } message: { _ in
+                Text("Kayıt oluşturulmaz.")
+            }
+            .alert("İşlem tamamlanamadı",
+                   isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
+                Button("Tamam", role: .cancel) {}
+            } message: {
+                Text(errorMessage ?? "")
             }
         }
     }
+
+    @ViewBuilder
+    private func sheetContent(_ sheet: DashboardSheet) -> some View {
+        switch sheet {
+        case .addSession(let childId):
+            NavigationStack {
+                ModularDataEntryView(isPresentedAsSheet: true, initialChildId: childId ?? selectedChild?.id) {
+                    fullFormFinished()
+                }
+            }
+            .onAppear { if fullFormOpenedAt == nil { fullFormOpenedAt = Date() } }
+        case .addChild:
+            ChildProfileEditorView()
+        case .quickScreen(let childId, let start, let end):
+            QuickScreenSheet(childId: childId, start: start, end: end,
+                             onSaved: { session in quickScreenSaved(session) },
+                             onDetailed: { prefill in switchToDetailed(childId: childId, prefill: prefill) })
+                .presentationDetents([.medium, .large])
+        case .detailedSession(let childId, let prefill):
+            NavigationStack {
+                ModularDataEntryView(isPresentedAsSheet: true, initialChildId: childId, prefill: prefill) {
+                    fullFormFinished()
+                }
+            }
+            .onAppear { if fullFormOpenedAt == nil { fullFormOpenedAt = Date() } }
+        case .screenFree(let childId):
+            NavigationStack {
+                ScreenFreeEntryView(childId: childId ?? selectedChild?.id, isPresentedAsSheet: true) {
+                    activeSheet = nil
+                }
+            }
+        case .editSession(let session):
+            SessionEditorView(session: session)
+        case .editActivity(let activity):
+            ScreenFreeActivityEditorView(activity: activity)
+        case .tip(let tip):
+            LaunchTipView(tip: tip, progressText: nil)
+        case .celebration(let badge):
+            MotivationBadgeCelebrationView(badge: badge) {
+                activeSheet = nil
+            }
+            .presentationDetents([.medium])
+        }
+    }
+
+    private var permissionCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("Akşam hatırlatmaları ister misiniz?", systemImage: "bell.badge.fill")
+                .font(.subheadline.weight(.semibold))
+            Text("O gün hiç kayıt yoksa akşam bir kez nazik bir hatırlatma gönderebiliriz. Bildirimler yalnızca bu telefonda oluşturulur.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { permissionButtons }
+                VStack(alignment: .leading, spacing: 8) { permissionButtons }
+            }
+        }
+        .padding()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    @ViewBuilder
+    private var permissionButtons: some View {
+        Button {
+            permissionCardDismissed = true
+            Task {
+                await notificationManager.requestAuthorizationIfNeeded()
+                await notificationManager.rescheduleAll(preferences: appSettings.notificationPreferences,
+                                                        children: children, context: modelContext)
+            }
+        } label: {
+            Text("İzin Ver")
+        }
+        .buttonStyle(.borderedProminent)
+        Button {
+            permissionCardDismissed = true
+        } label: {
+            Text("Şimdi Değil")
+        }
+        .buttonStyle(.bordered)
+    }
+
+    // MARK: - Günün ipucu
+
+    private var tipOfTheDay: LaunchTip? {
+        let all = LaunchTipService.shared.allTips
+        guard !all.isEmpty else { return nil }
+        let fitting = all.filter { $0.fits(ageMonths: ageMonths) }
+        let pool = fitting.isEmpty ? all : fitting
+        let dayIndex = Calendar.current.ordinality(of: .day, in: .era, for: Date()) ?? 0
+        return pool[dayIndex % pool.count]
+    }
+
+    // MARK: - Eylemler
 
     /// Seçili çocuk silindiyse veya hiç seçilmediyse ilk çocuğa geçer.
     private func syncSelection() {
@@ -135,7 +366,255 @@ struct DashboardView: View {
             router.selectedChildId = children.first?.id
         }
     }
+
+    private func resolveChildId(_ childId: UUID?) -> UUID? {
+        if let childId, children.contains(where: { $0.id == childId }) { return childId }
+        return selectedChild?.id
+    }
+
+    private func consumePendingAction() {
+        guard router.pendingAction != nil, let action = router.takePendingAction() else { return }
+        switch action {
+        case .addScreenFree(let childId):
+            openScreenFree(childId: childId)
+        case .startTimer(let childId):
+            startTimer(childId: childId)
+        case .repeatLastSession(let childId):
+            repeatLast(childId: childId)
+        }
+    }
+
+    private func select(_ entry: DayTimelineEntry) {
+        switch entry {
+        case .screen(let session):
+            activeSheet = .editSession(session)
+        case .screenFree(let activity):
+            activeSheet = .editActivity(activity)
+        }
+    }
+
+    private func openQuickScreen(minutes: Int) {
+        guard let childId = selectedChild?.id else { return }
+        let end = Date()
+        let start = end.addingTimeInterval(-TimeInterval(minutes * 60))
+        activeSheet = .quickScreen(childId: childId, start: start, end: end)
+    }
+
+    private func openScreenFree(childId: UUID?) {
+        guard !children.isEmpty else {
+            activeSheet = .addChild
+            return
+        }
+        activeSheet = .screenFree(childId: resolveChildId(childId))
+    }
+
+    private func quickScreenSaved(_ session: ScreenSession) {
+        activeSheet = nil
+        undoAction = .session(session)
+        toast = UndoToastData(message: session.specificContent + " · "
+                              + DaySummaryService.formatDuration(session.durationMinutes) + " kaydedildi")
+        // QuickScreenSheet kaydederken dataDidChange'i kendisi çağırır.
+    }
+
+    /// Tam form (sheet kipinde) kapandığında: açıldıktan sonra kayıt eklendiyse toast gösterilir.
+    /// onFinished iptalde de çağrıldığı için yeni kayıt veritabanından kontrol edilir.
+    private func fullFormFinished() {
+        let openedAt = fullFormOpenedAt ?? Date()
+        fullFormOpenedAt = nil
+        activeSheet = nil
+        let since = openedAt
+        var descriptor = FetchDescriptor<ScreenSession>(predicate: #Predicate<ScreenSession> { $0.createdAt >= since },
+                                                        sortBy: [SortDescriptor(\ScreenSession.createdAt, order: .reverse)])
+        descriptor.fetchLimit = 1
+        if let session = (try? modelContext.fetch(descriptor))?.first {
+            undoAction = nil
+            toast = UndoToastData(message: session.specificContent + " · "
+                                  + DaySummaryService.formatDuration(session.durationMinutes) + " kaydedildi",
+                                  undoTitle: nil)
+        }
+    }
+
+    /// Kısa sayfadan tam forma geçiş: önce sayfa kapanır, sonra tam form açılır.
+    private func switchToDetailed(childId: UUID, prefill: SessionPrefill) {
+        activeSheet = nil
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 450_000_000)
+            activeSheet = .detailedSession(childId: childId, prefill: prefill)
+        }
+    }
+
+    private func repeatLast(childId: UUID?) {
+        guard let id = resolveChildId(childId) else { return }
+        do {
+            if let session = try QuickRecordService.repeatLast(childId: id, in: modelContext) {
+                undoAction = .session(session)
+                toast = UndoToastData(message: session.specificContent + " · "
+                                      + DaySummaryService.formatDuration(session.durationMinutes) + " kaydedildi")
+                notifyDataChanged()
+            } else {
+                toast = UndoToastData(message: "Tekrarlanacak bir kayıt bulunamadı.", undoTitle: nil)
+            }
+        } catch {
+            errorMessage = "Kayıt şu an kaydedilemedi. Lütfen tekrar deneyin."
+        }
+    }
+
+    private func startTimer(childId: UUID?) {
+        guard let id = resolveChildId(childId) else {
+            if children.isEmpty { activeSheet = .addChild }
+            return
+        }
+        if timerStore.isRunning(childId: id) {
+            toast = UndoToastData(message: "Bu çocuk için sayaç zaten açık.", undoTitle: nil)
+            return
+        }
+        timerStore.start(childId: id)
+        let name = children.first(where: { $0.id == id })?.name ?? "Çocuk"
+        toast = UndoToastData(message: name + " için sayaç başladı", undoTitle: nil)
+    }
+
+    private func stopTimer(childId: UUID) {
+        guard let range = timerStore.stop(childId: childId) else {
+            toast = UndoToastData(message: "Sayaç 1 dakikadan kısa sürdü; kayıt oluşturulmadı.", undoTitle: nil)
+            return
+        }
+        // 3 saati aşan aralıkta QuickScreenSheet uyarıyı ve saat düzenleyiciyi kendisi açar.
+        activeSheet = .quickScreen(childId: childId, start: range.start, end: range.end)
+    }
+
+    private func markScreenFreeToday() {
+        guard let id = selectedChild?.id else { return }
+        // İşaretleme, geri alma ve bilgi şeridi ContentView'daki ortak akışla yapılır.
+        router.requestMarkScreenFreeToday(childIds: [id])
+    }
+
+    /// "Son etkinliği tekrarla" çipi: aynı etkinliği şimdi biten bir kayıt olarak ekler (Geri Al ile).
+    private func addRecentActivity(_ item: RecentScreenFree) {
+        guard let child = selectedChild else { return }
+        let unknown = item.durationUnknown || item.minutes <= 0
+        let minutes = unknown ? 0 : item.minutes
+        let start = Date().addingTimeInterval(-TimeInterval(max(minutes, 1) * 60))
+        let activity = ScreenFreeActivity(childId: child.id, startTime: start, durationMinutes: minutes,
+                                          category: item.category, activityKey: item.key, title: item.title,
+                                          durationUnknown: unknown)
+        modelContext.insert(activity)
+        do {
+            try modelContext.save()
+            undoAction = .activity(activity)
+            toast = UndoToastData(message: item.title + (unknown ? "" : " · " + DaySummaryService.formatDuration(minutes)) + " kaydedildi")
+            notifyDataChanged()
+        } catch {
+            modelContext.delete(activity)
+            errorMessage = "Etkinlik şu an kaydedilemedi. Lütfen tekrar deneyin."
+        }
+    }
+
+    private func performUndo() {
+        guard let action = undoAction else { return }
+        undoAction = nil
+        do {
+            switch action {
+            case .session(let session):
+                try QuickRecordService.undo(session, in: modelContext)
+            case .activity(let activity):
+                modelContext.delete(activity)
+                try modelContext.save()
+            }
+            notifyDataChanged()
+            UIAccessibility.post(notification: .announcement, argument: "Kayıt geri alındı")
+        } catch {
+            errorMessage = "Kayıt geri alınamadı. Günün Akışı'ndan silebilirsiniz."
+        }
+    }
+
+    private func notifyDataChanged() {
+        let context = modelContext
+        Task { await NotificationManager.shared.dataDidChange(in: context) }
+    }
+
+    // MARK: - Motivasyon (seri + rozet kutlaması)
+
+    private func refreshMotivation() {
+        guard let child = selectedChild else {
+            cachedStreak = 0
+            return
+        }
+        let days = DaySummaryService.summaries(lastDays: DashboardView.historyDays, childId: child.id,
+                                               sessions: sessions, activities: activities, marks: marks,
+                                               dailyLimit: child.effectiveDailyLimit, ageMonths: child.ageInMonths)
+        cachedStreak = MotivationService.recordStreak(days: days, today: Date())
+
+        let earned = MotivationService.earnedBadgeIds(childId: child.id, ageMonths: child.ageInMonths,
+                                                      sessions: sessions, activities: activities, marks: marks,
+                                                      hasMediaPlan: !mediaPlans.isEmpty)
+        let fresh = MotivationService.newlyEarned(earned, childId: child.id)
+        guard !fresh.isEmpty,
+              activeSheet == nil,
+              launchSheets.current == nil,
+              !launchSheets.showOnboarding,
+              MotivationService.canCelebrateToday() else { return }
+        let ordered = MotivationService.applicableBadges(ageMonths: child.ageInMonths).filter { fresh.contains($0.id) }
+        guard let first = ordered.first else { return }
+        MotivationService.markSeen(fresh, childId: child.id)
+        MotivationService.noteCelebrated()
+        activeSheet = .celebration(first)
+    }
 }
+
+// MARK: - Günün İpucu kartı
+struct HomeTipCard: View {
+    private let tip: LaunchTip
+    private let action: () -> Void
+
+    init(tip: LaunchTip, action: @escaping () -> Void) {
+        self.tip = tip
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 8) {
+                Label("Günün İpucu", systemImage: "lightbulb.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.orange)
+                Text(tip.displayTitle)
+                    .font(.headline)
+                    .foregroundStyle(.primary)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                if tip.displayTitle != tip.cause {
+                    Text(tip.cause)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                }
+                HStack(spacing: 8) {
+                    EvidenceBadge(tier: tip.tier)
+                    Spacer(minLength: 0)
+                    Text("Devamını oku")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.blue)
+                    Image(systemName: "chevron.right")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                        .accessibilityHidden(true)
+                }
+            }
+            .padding()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color(.secondarySystemGroupedBackground))
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Günün ipucu: " + tip.displayTitle + ". " + tip.tier.title)
+        .accessibilityHint("İpucunun tamamını açar")
+        .accessibilityAddTraits(.isButton)
+    }
+}
+
 // MARK: - Welcome
 struct WelcomeCard: View {
     let onAddChild: () -> Void
@@ -144,7 +623,7 @@ struct WelcomeCard: View {
         VStack(alignment: .leading, spacing: 10) {
             Label("Hoş geldiniz", systemImage: "hand.wave.fill")
                 .font(.headline)
-            Text("Başlamak için çocuğunuzun profilini oluşturun. Ardından izleme kayıtları ekleyerek günlük ve haftalık raporları görebilirsiniz.")
+            Text("Başlamak için çocuğunuzun profilini oluşturun. Kayıtlar yalnızca bu telefonda saklanır.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
             Button(action: onAddChild) {
@@ -154,26 +633,29 @@ struct WelcomeCard: View {
             .buttonStyle(.borderedProminent)
         }
         .padding()
-        .background(Color(.systemGray6))
+        .background(Color(.secondarySystemGroupedBackground))
         .clipShape(RoundedRectangle(cornerRadius: 16))
     }
 }
-// MARK: - Child Selector
+
+// MARK: - Child Selector (ReportsView da kullanır; imza değişmez)
 struct ChildSelectorView: View {
     @Binding var selectedChild: ChildProfile?
     let children: [ChildProfile]
     var todayMinutes: [UUID: Int]? = nil
-    
+
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 12) {
+            HStack(spacing: 8) {
                 ForEach(children) { child in
-                    ChildCardView(child: child, isSelected: selectedChild?.id == child.id, todayMinutes: todayMinutes?[child.id] ?? (todayMinutes == nil ? nil : 0)) {
+                    ChildCardView(child: child, isSelected: selectedChild?.id == child.id,
+                                  todayMinutes: todayMinutes?[child.id] ?? (todayMinutes == nil ? nil : 0)) {
                         selectedChild = child
                     }
                 }
             }
-            .padding(.horizontal)
+            .padding(.horizontal, 2)
+            .padding(.vertical, 2)
         }
     }
 }
@@ -183,215 +665,49 @@ struct ChildCardView: View {
     let isSelected: Bool
     var todayMinutes: Int? = nil
     let action: () -> Void
-    
+
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 8) {
-                Image(systemName: child.avatarName)
-                    .font(.largeTitle)
-                    .foregroundStyle(isSelected ? .white : .blue)
+            HStack(spacing: 8) {
+                Image(systemName: SafeSymbol.name(child.avatarName, fallback: "person.circle.fill"))
+                    .font(.title3)
+                    .foregroundStyle(isSelected ? Color.white : Color.blue)
                     .accessibilityHidden(true)
-                
-                Text(child.name)
-                    .font(.headline)
-                    .foregroundStyle(isSelected ? .white : .primary)
-                
-                Text(child.ageText)
-                    .font(.caption)
-                    .foregroundStyle(isSelected ? Color.white : Color.secondary)
-                
-                if let todayMinutes {
-                    Text("Bugün: \(todayMinutes) dk")
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(child.name)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(isSelected ? Color.white : Color.primary)
+                        .lineLimit(1)
+                    Text(child.ageText)
                         .font(.caption2)
                         .foregroundStyle(isSelected ? Color.white : Color.secondary)
                 }
             }
-            .frame(minWidth: 110, minHeight: 120)
-            .padding()
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
             .background(
-                RoundedRectangle(cornerRadius: 16)
-                    .fill(isSelected ? Color.blue : Color(.systemGray6))
+                Capsule().fill(isSelected ? Color.blue : Color(.secondarySystemGroupedBackground))
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 16)
-                    .stroke(isSelected ? Color.blue : Color.clear, lineWidth: 2)
+                Capsule().stroke(isSelected ? Color.blue : Color.secondary.opacity(0.25), lineWidth: 1)
             )
         }
         .buttonStyle(.plain)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-}
-
-// MARK: - Progress Ring
-struct ProgressRingView: View {
-    let current: Int
-    let limit: Int
-    /// Yaşa göre kılavuz üst sınırı (2 yaş altı: 0, 2-5 yaş: 60). Limit bundan büyükse not gösterilir.
-    var guidelineMax: Int? = nil
-
-    private var ratio: Double {
-        guard limit > 0 else { return 0 }
-        return Double(current) / Double(limit)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityText)
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
 
-    var body: some View {
-        VStack(spacing: 6) {
-            ZStack {
-                Circle()
-                    .stroke(Color(.systemGray5), lineWidth: 16)
-                    .frame(width: 160, height: 160)
-
-                Circle()
-                    .trim(from: 0, to: min(1, ratio))
-                    .stroke(progressColor, style: StrokeStyle(lineWidth: 16, lineCap: .round))
-                    .frame(width: 160, height: 160)
-                    .rotationEffect(.degrees(-90))
-                    .animation(.easeInOut(duration: 0.5), value: ratio)
-
-                VStack(spacing: 4) {
-                    Text("%\(Int((ratio * 100).rounded()))")
-                        .font(.largeTitle.weight(.bold))
-                        .fontDesign(.rounded)
-                        .foregroundStyle(progressColor)
-                        .minimumScaleFactor(0.6)
-                        .lineLimit(1)
-
-                    Text("\(current)/\(limit) dk")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-
-                    if ratio >= 1 {
-                        Text(current > limit ? "Limit \(current - limit) dk aşıldı" : "Limit doldu")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.red)
-                    }
-                }
-                .frame(width: 130)
-            }
-            .frame(height: 180)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Bugün \(current) dakika, günlük limit \(limit) dakika, yüzde \(Int((ratio * 100).rounded()))")
-
-            if let guidelineMax, guidelineMax < limit {
-                Text(guidelineMax == 0
-                     ? "2 yaş altında görüntülü görüşme dışında ekran önerilmez (AAP, DSÖ)."
-                     : "Bu yaş için önerilen üst sınır günde \(guidelineMax) dk (AAP, DSÖ).")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-            }
+    private var accessibilityText: String {
+        var text = child.name + ", " + child.ageText
+        if let todayMinutes {
+            text += ", bugün " + DaySummaryService.formatDuration(todayMinutes) + " ekran"
         }
-    }
-
-    private var progressColor: Color {
-        if ratio >= 1.0 { return .red }
-        else if ratio >= 0.8 { return .orange }
-        else { return .green }
+        return text
     }
 }
 
-// MARK: - Quick Stats
-struct QuickStatsView: View {
-    let sessions: [ScreenSession]
-
-    private var averageSessionDuration: Int {
-        guard !sessions.isEmpty else { return 0 }
-        return sessions.reduce(0) { $0 + $1.durationMinutes } / sessions.count
-    }
-
-    /// Günün en yüksek riskli kaydı
-    private var highestRisk: RiskLevel {
-        if sessions.contains(where: { $0.riskLevel == .high }) { return .high }
-        if sessions.contains(where: { $0.riskLevel == .medium }) { return .medium }
-        if sessions.isEmpty || sessions.allSatisfy({ $0.riskLevel == .unknown }) { return sessions.isEmpty ? .low : .unknown }
-        return .low
-    }
-
-    var body: some View {
-        HStack(spacing: 12) {
-            StatCard(title: "İzleme", value: "\(sessions.count)", icon: "film.stack", color: .blue)
-            StatCard(title: "Birlikte", value: "\(sessions.filter(\.coViewing).count)", icon: "person.2.fill", color: .green)
-            StatCard(title: "Ort. Süre", value: "\(averageSessionDuration) dk", icon: "clock", color: .orange)
-            StatCard(title: "En Yüksek Risk", value: sessions.isEmpty ? "—" : highestRisk.rawValue, icon: highestRisk.icon, color: sessions.isEmpty ? .gray : highestRisk.color)
-        }
-    }
-}
-
-struct StatCard: View {
-    let title: String
-    let value: String
-    let icon: String
-    let color: Color
-
-    var body: some View {
-        VStack(spacing: 4) {
-            Image(systemName: icon)
-                .font(.title3)
-                .foregroundStyle(color)
-                .accessibilityHidden(true)
-
-            Text(value)
-                .font(.headline)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-
-            Text(title)
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .lineLimit(2)
-                .multilineTextAlignment(.center)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 12)
-        .padding(.horizontal, 4)
-        .background(Color(.systemGray6))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
-        .accessibilityElement(children: .combine)
-    }
-}
-
-// MARK: - Today's Sessions
-struct TodaysSessionsView: View {
-    let sessions: [ScreenSession]
-    var onEdit: ((ScreenSession) -> Void)? = nil
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("Bugünkü İzlemeler")
-                    .font(.headline)
-                Spacer()
-                if !sessions.isEmpty, onEdit != nil {
-                    Text("Düzenlemek için dokunun")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            if sessions.isEmpty {
-                EmptyStateView()
-            } else {
-                ForEach(sessions) { session in
-                    if let onEdit {
-                        Button {
-                            onEdit(session)
-                        } label: {
-                            SessionRowView(session: session)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityHint("Kaydı düzenlemek veya silmek için açar")
-                    } else {
-                        SessionRowView(session: session)
-                    }
-                }
-            }
-        }
-        .padding()
-        .background(Color(.systemGray6))
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-    }
-}
-
+// MARK: - Session Row (ChildrenSettingsView da kullanır; imza değişmez)
 struct SessionRowView: View {
     let session: ScreenSession
 
@@ -438,7 +754,6 @@ struct SessionRowView: View {
         .padding()
         .background(Color(.systemBackground))
         .clipShape(RoundedRectangle(cornerRadius: 12))
-        .shadow(color: .black.opacity(0.05), radius: 2, x: 0, y: 1)
         .accessibilityElement(children: .combine)
     }
 }
@@ -447,7 +762,7 @@ struct RiskBadge: View {
     let risk: RiskLevel
 
     var body: some View {
-        Label("Risk: \(risk.rawValue)", systemImage: risk.icon)
+        Label("Dikkat: \(risk.rawValue)", systemImage: iconName)
             .font(.caption2)
             .fontWeight(.medium)
             .padding(.horizontal, 6)
@@ -455,6 +770,48 @@ struct RiskBadge: View {
             .background(risk.color.opacity(0.15))
             .foregroundStyle(risk.color)
             .clipShape(Capsule())
+    }
+
+    private var iconName: String {
+        switch risk {
+        case .low: return "checkmark.circle.fill"
+        case .medium: return "exclamationmark.circle.fill"
+        case .high: return "exclamationmark.triangle.fill"
+        case .unknown: return "questionmark.circle"
+        }
+    }
+}
+
+struct StatCard: View {
+    let title: String
+    let value: String
+    let icon: String
+    let color: Color
+
+    var body: some View {
+        VStack(spacing: 4) {
+            Image(systemName: icon)
+                .font(.title3)
+                .foregroundStyle(color)
+                .accessibilityHidden(true)
+
+            Text(value)
+                .font(.headline)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+
+            Text(title)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 12)
+        .padding(.horizontal, 4)
+        .background(Color(.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -466,165 +823,15 @@ struct EmptyStateView: View {
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
 
-            Text("Bugün henüz izleme kaydı yok")
+            Text("Bugün henüz kayıt yok")
                 .font(.headline)
 
-            Text("Kayıt eklemek için aşağıdaki “İzleme Ekle” düğmesine dokunun.")
+            Text("Kayıt eklemek için alttaki “Kayıt Ekle” sekmesine dokunun.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 30)
-    }
-}
-// MARK: - Quick Actions
-struct QuickActionsView: View {
-    let onAddSession: () -> Void
-    let onWeeklyReport: () -> Void
-    let onContentAnalysis: () -> Void
-    let onDeviceGuide: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Hızlı İşlemler")
-                .font(.headline)
-
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-                QuickActionButton(title: "İzleme Ekle", icon: "plus.circle.fill", color: .blue, action: onAddSession)
-                QuickActionButton(title: "Haftalık Rapor", icon: "chart.bar.fill", color: .green, action: onWeeklyReport)
-                QuickActionButton(title: "İçerik Dağılımı", icon: "chart.pie.fill", color: .orange, action: onContentAnalysis)
-                QuickActionButton(title: "Cihaz Güvenliği", icon: "lock.shield.fill", color: .purple, action: onDeviceGuide)
-            }
-        }
-        .padding()
-        .background(Color(.systemGray6))
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-    }
-}
-struct QuickActionButton: View {
-    let title: String
-    let icon: String
-    let color: Color
-    let action: () -> Void
-    
-    var body: some View {
-        Button(action: action) {
-            VStack(spacing: 8) {
-                Image(systemName: icon)
-                    .font(.title)
-                    .foregroundStyle(color)
-                
-                Text(title)
-                    .font(.subheadline)
-                    .fontWeight(.medium)
-                    .multilineTextAlignment(.center)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 20)
-            .background(Color(.systemBackground))
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            .shadow(color: .black.opacity(0.05), radius: 2, x: 0, y: 1)
-        }
-        .buttonStyle(.plain)
-    }
-}
-
-// MARK: - Upcoming Reports
-struct UpcomingReportsView: View {
-    var dailyReminderOn: Bool = true
-    var weeklyReminderOn: Bool = true
-    let onOpen: (AnalysisReport.ReportType) -> Void
-
-    private var nextSunday20: Date {
-        var comps = DateComponents()
-        comps.weekday = 1 // Pazar
-        comps.hour = 20
-        comps.minute = 0
-        return Calendar.current.nextDate(after: Date(), matching: comps, matchingPolicy: .nextTime) ?? Date()
-    }
-
-    private var nextDaily21: Date {
-        let cal = Calendar.current
-        let today21 = cal.date(bySettingHour: 21, minute: 0, second: 0, of: Date()) ?? Date()
-        return today21 > Date() ? today21 : (cal.date(byAdding: .day, value: 1, to: today21) ?? today21)
-    }
-
-    private func relative(_ date: Date) -> String {
-        let cal = Calendar.current
-        let time = date.formatted(date: .omitted, time: .shortened)
-        if cal.isDateInToday(date) { return "bugün \(time)" }
-        if cal.isDateInTomorrow(date) { return "yarın \(time)" }
-        return date.formatted(.dateTime.weekday(.wide).locale(Locale(identifier: "tr_TR"))) + " \(time)"
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Raporlar")
-                .font(.headline)
-            Text("Bir rapora dokunarak seçili çocuğun özetini hemen görüntüleyin.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-
-            VStack(spacing: 8) {
-                ReportCard(title: "Günlük Özet",
-                           subtitle: "Bugün" + (dailyReminderOn ? " · hatırlatma \(relative(nextDaily21))" : ""),
-                           icon: "moon.stars.fill", color: .blue) {
-                    onOpen(.daily)
-                }
-                ReportCard(title: "Haftalık Özet",
-                           subtitle: "Son 7 gün" + (weeklyReminderOn ? " · hatırlatma \(relative(nextSunday20))" : ""),
-                           icon: "calendar.badge.clock", color: .green) {
-                    onOpen(.weekly)
-                }
-                ReportCard(title: "15 Günlük Özet", subtitle: "Son 15 gün", icon: "calendar.day.timeline.left", color: .orange) {
-                    onOpen(.biweekly)
-                }
-                ReportCard(title: "Aylık Özet", subtitle: "Son 30 gün", icon: "calendar", color: .purple) {
-                    onOpen(.monthly)
-                }
-            }
-        }
-        .padding()
-        .background(Color(.systemGray6))
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-    }
-}
-struct ReportCard: View {
-    let title: String
-    let subtitle: String
-    let icon: String
-    let color: Color
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 12) {
-                Image(systemName: icon)
-                    .font(.title2)
-                    .foregroundStyle(color)
-                    .frame(width: 40)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                        .font(.subheadline)
-                        .fontWeight(.medium)
-                        .foregroundStyle(.primary)
-                    Text(subtitle)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-
-                Spacer()
-
-                Image(systemName: "chevron.right")
-                    .foregroundStyle(.secondary)
-            }
-            .padding()
-            .background(Color(.systemBackground))
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
     }
 }

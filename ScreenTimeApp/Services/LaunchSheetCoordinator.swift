@@ -61,7 +61,7 @@ final class LaunchSheetCoordinator: ObservableObject {
     // MARK: - Olaylar
 
     /// Soğuk açılışta bir kez (ContentView.task). Çocuk profili olan kullanıcı tanıtımı görmüş sayılır.
-    /// ageMonths: ipucu yaş filtresi için ayrılmıştır (LaunchTipService yaş desteği eklenince kullanılır).
+    /// ageMonths: ipucu yaş filtresi (LaunchTipService.nextTip(ageMonths:)) için seçili çocuğun yaşı.
     func evaluateOnLaunch(hasChildren: Bool, ageMonths: Int?, isAnotherScreenPresented: Bool) {
         guard !didEvaluateLaunch else { return }
         didEvaluateLaunch = true
@@ -116,7 +116,7 @@ final class LaunchSheetCoordinator: ObservableObject {
     func showTipNow(ageMonths: Int?, isAnotherScreenPresented: Bool) {
         guard current == nil, !showOnboarding, !isAnotherScreenPresented else { return }
         let service = LaunchTipService.shared
-        guard let tip = service.nextTip() else { return }
+        guard let tip = service.nextTip(ageMonths: ageMonths) else { return }
         let total = service.allTips.count
         let number = min(service.shownCount + 1, total)
         let progress = "Bilgi " + String(number) + " / " + String(total)

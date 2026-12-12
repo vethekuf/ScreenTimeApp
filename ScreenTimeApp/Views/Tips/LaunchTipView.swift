@@ -29,6 +29,13 @@ struct LaunchTipView: View {
                         Spacer()
                     }
 
+                    if let title = tip.title, !title.isEmpty {
+                        Text(title)
+                            .font(.title2.weight(.bold))
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityAddTraits(.isHeader)
+                    }
+
                     // Neden
                     VStack(alignment: .leading, spacing: 6) {
                         Text("DURUM")
@@ -68,22 +75,8 @@ struct LaunchTipView: View {
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
 
-                    // Kaynak
-                    VStack(alignment: .leading, spacing: 8) {
-                        Label(tip.evidenceLabel, systemImage: tip.evidenceIcon)
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                        Text("Kaynak: \(tip.source)")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .textSelection(.enabled)
-                        if let url = tip.doiURL {
-                            Link(destination: url) {
-                                Label("Makaleyi aç", systemImage: "arrow.up.right.square")
-                                    .font(.caption.weight(.semibold))
-                            }
-                        }
-                    }
+                    // Kanıt etiketi ve kaynak (dokununca DOI bağlantısı açılır)
+                    EvidenceSourceView(tier: tip.tier, source: tip.source, fullCitation: nil, doi: tip.doi)
                     .padding()
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Color(.secondarySystemBackground))
