@@ -59,7 +59,17 @@ final class AppRouter: ObservableObject {
     @Published var selectedChildId: UUID?
     /// Bildirimden "ipucu" açılması istendiğinde artar.
     @Published var tipRequestCount = 0
-    @Published var recordMode: RecordMode = .screen
+    /// Uygulama açılışında son kullanılan tür ("record.lastMode") ile başlar; sonradan gelen
+    /// bildirim / ekran istekleri (openRecordEntry) bunun üzerine yazar, tersi olmaz.
+    @Published var recordMode: RecordMode = AppRouter.savedRecordMode()
+
+    static let lastRecordModeKey = "record.lastMode"
+
+    private static func savedRecordMode() -> RecordMode {
+        guard let raw = UserDefaults.standard.string(forKey: lastRecordModeKey),
+              let mode = RecordMode(rawValue: raw) else { return .screen }
+        return mode
+    }
     @Published var pendingAction: PendingAction?
     @Published var familyDestination: FamilyDestination?
     @Published var screenFreeMarkRequest: ScreenFreeMarkRequest?

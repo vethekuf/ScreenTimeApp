@@ -38,6 +38,7 @@ struct ScreenTimeApp: App {
         guard !ScreenTimeApp.isRunningUnitTests else { return }
         UNUserNotificationCenter.current().delegate = NotificationDelegate.shared
         NotificationManager.registerCategories()
+        RecordDefaultsMaintenance.pruneDated(olderThanDays: 7)
     }
 
     var body: some Scene {
@@ -140,6 +141,7 @@ final class AppSettingsManager: ObservableObject {
     /// Tüm tercihleri varsayılana döndürür ve cihazdaki uygulama anahtarlarını siler.
     func resetAll() {
         for key in Keys.allResettable { defaults.removeObject(forKey: key) }
+        RecordDefaultsMaintenance.removeAll(defaults: defaults)
         themeMode = "system"
         notificationsEnabled = true
         dailySummaryReminder = true

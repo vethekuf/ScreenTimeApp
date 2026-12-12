@@ -37,6 +37,11 @@ struct SessionEditorView: View {
     @State private var context: SessionContext
     @State private var coViewing: Bool
     @State private var notes: String
+    @State private var place: ScreenPlace?
+    @State private var duringMeal: Bool
+    @State private var reason: ScreenReason?
+    @State private var nearBedtime: Bool
+    @State private var nearBedtimeEdited = false
     @State private var showDeleteConfirm = false
     @State private var saveError: String?
 
@@ -52,7 +57,13 @@ struct SessionEditorView: View {
         _context = State(initialValue: session.context)
         _coViewing = State(initialValue: session.coViewing)
         _notes = State(initialValue: session.parentNotes)
+        _place = State(initialValue: session.place)
+        _duringMeal = State(initialValue: session.duringMeal ?? false)
+        _reason = State(initialValue: session.reason)
+        _nearBedtime = State(initialValue: session.nearBedtime ?? false)
     }
+
+    private var ageMonths: Int? { children.first(where: { $0.id == childId })?.ageInMonths }
 
     private var trimmedTitle: String { title.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var validationProblem: String? { SessionValidation.problem(start: startTime, end: endTime) }
@@ -96,23 +107,28 @@ struct SessionEditorView: View {
                 }
 
                 Section {
-                    Picker("Ekran neden verildi?", selection: $context) {
-                        ForEach(SessionContext.allCases, id: \.self) { item in
-                            Label(item.displayName, systemImage: item.icon).tag(item)
-                        }
-                    }
-                    .pickerStyle(.navigationLink)
                     Toggle("Bir yetişkinle birlikte izlendi", isOn: $coViewing)
-                    Label("Kayıt riski: \(risk.rawValue)", systemImage: risk.icon)
+                    Label("Kaydın dikkat düzeyi: \(risk.rawValue)", systemImage: risk.icon)
                         .font(.caption)
                         .foregroundStyle(risk.color)
                 } header: {
-                    Text("Durum")
+                    Text("Birlikte izleme")
                 }
 
-                Section("Notlar") {
-                    TextField("Notlar (isteğe bağlı)", text: $notes, axis: .vertical)
-                        .lineLimit(2...5)
+                Section {
+                    SessionContextFields(
+                        place: $place,
+                        duringMeal: $duringMeal,
+                        reason: $reason,
+                        nearBedtime: $nearBedtime,
+                        nearBedtimeIsAuto: false,
+                        context: $context,
+                        notes: $notes,
+                        ageMonths: ageMonths,
+                        onNearBedtimeEdited: { nearBedtimeEdited = true }
+                    )
+                } header: {
+                    Text("Ayrıntılar")
                 }
 
                 Section {
@@ -131,7 +147,7 @@ struct SessionEditorView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Kaydet") { save() }
-                        .disabled(validationProblem != nil || trimmedTitle.isEmpty)
+                        .disabled(validationProblem != nil)
                 }
             }
             .confirmationDialog("Bu kayıt silinsin mi?", isPresented: $showDeleteConfirm, titleVisibility: .visible) {
@@ -154,14 +170,21 @@ struct SessionEditorView: View {
         session.endTime = endTime
         session.recalculateDuration()
         session.contentCategory = category
-        session.specificContent = trimmedTitle
+        session.specificContent = trimmedTitle.isEmpty ? category.shortName : trimmedTitle
         session.deviceType = device
         session.context = context
         session.coViewing = coViewing
         session.parentNotes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
+        session.place = place
+        session.reason = reason
+        session.duringMeal = duringMeal ? true : (session.duringMeal == nil ? nil : false)
+        if nearBedtimeEdited || session.nearBedtime != nil {
+            session.nearBedtime = nearBedtime
+        }
         session.updatedAt = Date()
         do {
             try modelContext.save()
+            Task { await NotificationManager.shared.dataDidChange(in: modelContext) }
             dismiss()
         } catch {
             saveError = "Değişiklikler kaydedilemedi: \(error.localizedDescription)"
@@ -175,6 +198,7 @@ struct SessionEditorView: View {
         modelContext.delete(session)
         do {
             try modelContext.save()
+            Task { await NotificationManager.shared.dataDidChange(in: modelContext) }
             dismiss()
         } catch {
             saveError = "Kayıt silinemedi: \(error.localizedDescription)"
