@@ -8,18 +8,15 @@ struct ScreenTimeApp: App {
     /// ve kullanıcıya bilgi verilir. Kayıtlı veriler silinmez.
     static var storeLoadError: String?
 
+    /// Birim testleri uygulamayı sunucu olarak açtığında arayüz kurulmaz, kalıcı depo açılmaz.
+    static var isRunningUnitTests: Bool {
+        ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+    }
+
     var sharedModelContainer: ModelContainer = {
-        let schema = Schema([
-            ScreenSession.self,
-            ChildProfile.self,
-            CourseSchedule.self,
-            AnalysisReport.self,
-            DailyTip.self,
-            AppSettings.self,
-            ContentRatingData.self,
-            QuickTemplateModel.self,
-        ])
-        let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
+        let schema = AppSchema.schema
+        let inMemory = ScreenTimeApp.isRunningUnitTests
+        let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: inMemory)
 
         do {
             return try ModelContainer(for: schema, configurations: [modelConfiguration])
@@ -38,15 +35,21 @@ struct ScreenTimeApp: App {
     @StateObject private var appSettings = AppSettingsManager()
 
     init() {
+        guard !ScreenTimeApp.isRunningUnitTests else { return }
         UNUserNotificationCenter.current().delegate = NotificationDelegate.shared
+        NotificationManager.registerCategories()
     }
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
-                .environmentObject(appSettings)
-                .environment(\.locale, Locale(identifier: "tr_TR"))
-                .preferredColorScheme(appSettings.colorScheme)
+            if ScreenTimeApp.isRunningUnitTests {
+                Text("Test")
+            } else {
+                ContentView()
+                    .environmentObject(appSettings)
+                    .environment(\.locale, Locale(identifier: "tr_TR"))
+                    .preferredColorScheme(appSettings.colorScheme)
+            }
         }
         .modelContainer(sharedModelContainer)
     }
@@ -62,6 +65,16 @@ final class AppSettingsManager: ObservableObject {
     @Published var weeklySummaryReminder: Bool { didSet { defaults.set(weeklySummaryReminder, forKey: Keys.weeklySummary) } }
     @Published var morningTipReminder: Bool { didSet { defaults.set(morningTipReminder, forKey: Keys.morningTip) } }
     @Published var bedtimeWarnings: Bool { didSet { defaults.set(bedtimeWarnings, forKey: Keys.bedtime) } }
+    /// Akşam kayıt hatırlatması (o gün hiç kayıt yoksa)
+    @Published var eveningCheckReminder: Bool { didSet { defaults.set(eveningCheckReminder, forKey: Keys.eveningCheck) } }
+    /// Akşam hatırlatmasının saati, günün dakikası (varsayılan 20:30 = 1230)
+    @Published var eveningReminderMinute: Int { didSet { defaults.set(eveningReminderMinute, forKey: Keys.eveningMinute) } }
+    /// Aile Medya Planı hatırlatmaları
+    @Published var mediaPlanReminders: Bool { didSet { defaults.set(mediaPlanReminders, forKey: Keys.mediaPlan) } }
+    /// Ekran kaydından sonra "Ekrandan sonra ne yaptı?" sorusu
+    @Published var askAfterScreen: Bool { didSet { defaults.set(askAfterScreen, forKey: Keys.askAfterScreen) } }
+
+    static let defaultEveningMinute = 20 * 60 + 30
 
     enum Keys {
         static let themeMode = "themeMode"
@@ -70,11 +83,19 @@ final class AppSettingsManager: ObservableObject {
         static let weeklySummary = "notif.weeklySummary"
         static let morningTip = "notif.morningTip"
         static let bedtime = "bedtimeWarnings"
+        static let eveningCheck = "notif.eveningCheck"
+        static let eveningMinute = "notif.eveningMinute"
+        static let mediaPlan = "notif.mediaPlan"
+        static let askAfterScreen = "record.askAfterScreen"
 
-        /// "Tüm Verileri Temizle" ile silinen cihaz anahtarları
+        /// "Tüm Verileri Temizle" ile silinen cihaz anahtarları.
+        /// Tanıtım ve sürüm notu anahtarları ("onboarding.completed.v1", "whatsNew.lastShownVersion") bilerek SİLİNMEZ.
         static let allResettable = [
             themeMode, notificationsEnabled, dailySummary, weeklySummary, morningTip, bedtime,
-            "launchTip.shownIDs", "launchTip.lastID", "deviceGuide.completed", "quickTemplates.seeded.v1",
+            eveningCheck, eveningMinute, mediaPlan, askAfterScreen,
+            "launchTip.shownIDs", "launchTip.lastID", "launchTip.lastActiveAt",
+            "deviceGuide.completed", "quickTemplates.seeded.v1",
+            "timer.running", "motivation.seenBadges", "record.lastMode", "home.permissionCardDismissed",
             // eski sürümlerden kalan anahtarlar
             "language", "dailyReportTime", "weeklyReportDay", "autoAnalysisEnabled",
             "coViewingReminders", "instrumentalUseWarnings", "siblingConflictAlerts"
@@ -88,6 +109,10 @@ final class AppSettingsManager: ObservableObject {
         weeklySummaryReminder = defaults.object(forKey: Keys.weeklySummary) as? Bool ?? true
         morningTipReminder = defaults.object(forKey: Keys.morningTip) as? Bool ?? true
         bedtimeWarnings = defaults.object(forKey: Keys.bedtime) as? Bool ?? true
+        eveningCheckReminder = defaults.object(forKey: Keys.eveningCheck) as? Bool ?? true
+        eveningReminderMinute = defaults.object(forKey: Keys.eveningMinute) as? Int ?? AppSettingsManager.defaultEveningMinute
+        mediaPlanReminders = defaults.object(forKey: Keys.mediaPlan) as? Bool ?? true
+        askAfterScreen = defaults.object(forKey: Keys.askAfterScreen) as? Bool ?? true
     }
 
     /// "light" / "dark" / "system" değerlerinden SwiftUI renk şemasına çevirir
@@ -105,7 +130,10 @@ final class AppSettingsManager: ObservableObject {
             dailySummary: dailySummaryReminder,
             weeklySummary: weeklySummaryReminder,
             morningTip: morningTipReminder,
-            bedtime: bedtimeWarnings
+            bedtime: bedtimeWarnings,
+            eveningCheck: eveningCheckReminder,
+            eveningMinute: eveningReminderMinute,
+            mediaPlan: mediaPlanReminders
         )
     }
 
@@ -118,5 +146,10 @@ final class AppSettingsManager: ObservableObject {
         weeklySummaryReminder = true
         morningTipReminder = true
         bedtimeWarnings = true
+        eveningCheckReminder = true
+        eveningReminderMinute = AppSettingsManager.defaultEveningMinute
+        mediaPlanReminders = true
+        askAfterScreen = true
+        // didSet anahtarları yeniden yazdığı için varsayılanlar cihazda kalır; bu beklenen davranıştır.
     }
 }

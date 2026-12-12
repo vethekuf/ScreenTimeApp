@@ -240,10 +240,10 @@ enum SessionContext: String, Codable, CaseIterable {
     var displayName: String {
         switch self {
         case .parentBusyCleaning: return "Ev İşi (Çamaşır, Toparlama)"
-        case .parentBreak: return "Ebeveyn Molası"
+        case .parentBreak: return "Ebeveynin dinlenme molası"
         case .parentShower: return "Duş / Kişisel Bakım"
         case .childTired: return "Çocuk Yorgun"
-        case .tantrum: return "Öfke Nöbeti / Sakinleştirme"
+        case .tantrum: return "Zor bir an / sakinleşme ihtiyacı"
         default: return rawValue
         }
     }

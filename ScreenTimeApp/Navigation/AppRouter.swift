@@ -6,8 +6,9 @@ import SwiftUI
 final class AppRouter: ObservableObject {
     static let shared = AppRouter()
 
+    /// Sekmeler. Değerler saklanmaz; case adları kodun her yerinde kullanılır, değiştirmeyin.
     enum Tab: Int {
-        case home = 0, addSession = 1, reports = 2, settings = 3
+        case home = 0, addSession = 1, reports = 2, family = 3, settings = 4
     }
 
     struct ReportRequest: Equatable {
@@ -19,12 +20,49 @@ final class AppRouter: ObservableObject {
         let childId: UUID?
     }
 
+    /// Kayıt Ekle sekmesinin modu (RecordEntryView bunu bağlar)
+    enum RecordMode: String {
+        case screen, screenFree
+    }
+
+    /// Bugün ekranının (DashboardView) yerine getireceği istekler. TEK tüketici: DashboardView.
+    enum PendingAction: Equatable {
+        case addScreenFree(childId: UUID?)
+        case startTimer(childId: UUID?)
+        case repeatLastSession(childId: UUID?)
+    }
+
+    /// Aile sekmesinde açılacak alt sayfa. TEK tüketici: FamilyTabView.
+    enum FamilyDestination: Hashable {
+        case mediaPlan
+        case weeklyStory(childId: UUID?)
+        case badges(childId: UUID?)
+        case tips
+        case deviceGuide
+    }
+
+    /// "Ekransız gün olarak işaretle" isteği (bildirim eylemi vb.). TEK tüketici: ContentView.
+    struct ScreenFreeMarkRequest: Equatable, Identifiable {
+        let id: UUID
+        /// Boş = seçili çocuk
+        let childIds: [UUID]
+
+        init(childIds: [UUID]) {
+            self.id = UUID()
+            self.childIds = childIds
+        }
+    }
+
     @Published var selectedTab: Tab = .home
     @Published var reportRequest: ReportRequest?
-    /// Ana sayfada seçili çocuk; İzleme Ekle ve Raporlar da bunu başlangıç olarak kullanır.
+    /// Ana sayfada seçili çocuk; Kayıt Ekle ve Raporlar da bunu başlangıç olarak kullanır.
     @Published var selectedChildId: UUID?
     /// Bildirimden "ipucu" açılması istendiğinde artar.
     @Published var tipRequestCount = 0
+    @Published var recordMode: RecordMode = .screen
+    @Published var pendingAction: PendingAction?
+    @Published var familyDestination: FamilyDestination?
+    @Published var screenFreeMarkRequest: ScreenFreeMarkRequest?
 
     func openReport(_ type: AnalysisReport.ReportType, section: Int = 0, childId: UUID? = nil) {
         reportRequest = ReportRequest(type: type, section: section, childId: childId ?? selectedChildId)
@@ -35,18 +73,64 @@ final class AppRouter: ObservableObject {
         selectedTab = tab
     }
 
+    /// Bugün sekmesine geçer ve isteği bırakır.
+    func perform(_ action: PendingAction) {
+        pendingAction = action
+        selectedTab = .home
+    }
+
+    /// Tüketici çağırır; isteği alır ve temizler.
+    func takePendingAction() -> PendingAction? {
+        let action = pendingAction
+        pendingAction = nil
+        return action
+    }
+
+    /// Kayıt Ekle sekmesini istenen modda açar.
+    func openRecordEntry(_ mode: RecordMode) {
+        recordMode = mode
+        selectedTab = .addSession
+    }
+
+    /// Aile sekmesini (isteğe bağlı bir alt sayfayla) açar.
+    func openFamily(_ destination: FamilyDestination?) {
+        familyDestination = destination
+        selectedTab = .family
+    }
+
+    /// Bugün sekmesine geçer ve verilen çocukları (boşsa seçili çocuğu) bugün için ekransız gün olarak işaretletir.
+    func requestMarkScreenFreeToday(childIds: [UUID]) {
+        selectedTab = .home
+        screenFreeMarkRequest = ScreenFreeMarkRequest(childIds: childIds)
+    }
+
     /// Bildirime dokunulduğunda çağrılır.
     func handleNotificationRoute(_ route: String) {
         switch route {
-        case "daily":
+        case NotificationID.Route.daily:
             openReport(.daily)
-        case "weekly":
+        case NotificationID.Route.weekly:
             openReport(.weekly)
-        case "tip":
+        case NotificationID.Route.tip:
             selectedTab = .home
             tipRequestCount += 1
+        case NotificationID.Route.mediaPlan:
+            openFamily(.mediaPlan)
         default:
             selectedTab = .home
+        }
+    }
+
+    /// Bildirim eylem düğmesine basıldığında çağrılır.
+    func handleNotificationAction(_ actionIdentifier: String, route: String, childIds: [UUID]) {
+        switch actionIdentifier {
+        case NotificationID.Action.markScreenFree:
+            requestMarkScreenFreeToday(childIds: childIds)
+        case NotificationID.Action.addRecord:
+            if let first = childIds.first { selectedChildId = first }
+            openRecordEntry(.screen)
+        default:
+            handleNotificationRoute(route)
         }
     }
 }

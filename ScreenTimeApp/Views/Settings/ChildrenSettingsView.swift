@@ -23,6 +23,12 @@ enum ChildDataCleaner {
         if let orphanCourses = try? context.fetch(FetchDescriptor<CourseSchedule>(predicate: #Predicate { $0.childId == childId })) {
             orphanCourses.forEach { context.delete($0) }
         }
+        if let activities = try? context.fetch(FetchDescriptor<ScreenFreeActivity>(predicate: #Predicate { $0.childId == childId })) {
+            activities.forEach { context.delete($0) }
+        }
+        if let marks = try? context.fetch(FetchDescriptor<ScreenFreeDayMark>(predicate: #Predicate { $0.childId == childId })) {
+            marks.forEach { context.delete($0) }
+        }
         context.delete(child)
         try context.save()
         if AppRouter.shared.selectedChildId == childId {
@@ -38,19 +44,19 @@ struct ChildrenSettingsView: View {
     @Query(sort: \ChildProfile.createdAt) private var children: [ChildProfile]
     @Query(sort: \ScreenSession.startTime, order: .reverse) private var sessions: [ScreenSession]
     @State private var showAddChild = false
-    @State private var showDeviceGuide = false
     @State private var exportURL: ExportFile?
     @State private var showClearConfirm = false
     @State private var showExportEmpty = false
     @State private var childPendingDelete: ChildProfile?
+    @State private var showChildDeleteDialog = false
     @State private var errorMessage: String?
 
     var body: some View {
         NavigationStack {
             List {
                 childrenSection
-                deviceSection
                 templatesSection
+                recordPreferencesSection
                 notificationsSection
                 appearanceSection
                 dataSection
@@ -59,9 +65,6 @@ struct ChildrenSettingsView: View {
             .navigationTitle("Ayarlar")
             .sheet(isPresented: $showAddChild) {
                 ChildProfileEditorView()
-            }
-            .sheet(isPresented: $showDeviceGuide) {
-                DeviceSetupGuideView()
             }
             .sheet(item: $exportURL) { file in
                 ShareSheet(items: [file.url])
@@ -76,18 +79,21 @@ struct ChildrenSettingsView: View {
             } message: {
                 Text(errorMessage ?? "")
             }
+            // Silinecek profil kapanışa parametre olarak verilir (presenting:); böylece diyalog kapanırken
+            // durumun temizlenmesi silme işlemini boşa düşürmez.
             .confirmationDialog(
-                "\(childPendingDelete?.name ?? "Çocuk") profili silinsin mi?",
-                isPresented: Binding(get: { childPendingDelete != nil }, set: { if !$0 { childPendingDelete = nil } }),
-                titleVisibility: .visible
-            ) {
+                "Profil silinsin mi?",
+                isPresented: $showChildDeleteDialog,
+                titleVisibility: .visible,
+                presenting: childPendingDelete
+            ) { child in
                 Button("Profili ve Kayıtlarını Sil", role: .destructive) {
-                    if let child = childPendingDelete { deleteChild(child) }
+                    deleteChild(child)
                     childPendingDelete = nil
                 }
                 Button("Vazgeç", role: .cancel) { childPendingDelete = nil }
-            } message: {
-                Text("Bu çocuğa ait tüm izleme kayıtları, raporlar ve kurslar da kalıcı olarak silinir. Bu işlem geri alınamaz.")
+            } message: { child in
+                Text("\(child.name) profiline ait tüm izleme kayıtları, ekransız etkinlikler, raporlar ve kurslar da kalıcı olarak silinir. Bu işlem geri alınamaz.")
             }
             .confirmationDialog("Tüm veriler silinsin mi?", isPresented: $showClearConfirm, titleVisibility: .visible) {
                 Button("Tümünü Kalıcı Olarak Sil", role: .destructive) { clearAllData() }
@@ -136,6 +142,7 @@ struct ChildrenSettingsView: View {
                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                         Button(role: .destructive) {
                             childPendingDelete = child
+                            showChildDeleteDialog = true
                         } label: {
                             Label("Sil", systemImage: "trash")
                         }
@@ -157,36 +164,32 @@ struct ChildrenSettingsView: View {
         }
     }
 
-    private var deviceSection: some View {
+    /// Kayıt ekranlarıyla ilgili tercihler
+    private var recordPreferencesSection: some View {
         Section {
-            Button {
-                showDeviceGuide = true
-            } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: "lock.shield.fill")
-                        .font(.title2)
-                        .foregroundStyle(.purple)
-                        .frame(width: 40)
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Cihaz Güvenlik Rehberi")
-                            .font(.subheadline)
-                            .fontWeight(.medium)
-                            .foregroundStyle(.primary)
-                        Text("Çocuğunuzun kullandığı cihazlarda ebeveyn denetimini adım adım kurun")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.caption)
-                        .foregroundStyle(.tertiary)
-                        .accessibilityHidden(true)
-                }
+            Toggle(isOn: $appSettings.askAfterScreen) {
+                settingLabel("“Ekrandan sonra ne yaptı?” sorusu", "Ekran kaydından sonra isteğe bağlı kısa soru")
             }
         } header: {
-            Text("Cihaz Güvenliği")
+            Text("Kayıt Tercihleri")
+        } footer: {
+            Text("Cihaz Güvenlik Rehberi artık Aile sekmesinde.")
         }
+    }
+
+    /// Akşam hatırlatma saati (günün dakikası <-> Date)
+    private var eveningTimeBinding: Binding<Date> {
+        Binding(
+            get: {
+                let minute = appSettings.eveningReminderMinute
+                return Calendar.current.date(bySettingHour: minute / 60, minute: minute % 60, second: 0, of: Date()) ?? Date()
+            },
+            set: { newValue in
+                let c = Calendar.current.dateComponents([.hour, .minute], from: newValue)
+                appSettings.eveningReminderMinute = (c.hour ?? 20) * 60 + (c.minute ?? 30)
+                Task { await rescheduleNotifications() }
+            }
+        )
     }
 
     private var templatesSection: some View {
@@ -219,6 +222,26 @@ struct ChildrenSettingsView: View {
                 }
                 Toggle(isOn: binding(\.bedtimeWarnings)) {
                     settingLabel("Yatış saati hatırlatması", "Her çocuğun yatış saatinden 30 dk önce")
+                }
+                Toggle(isOn: binding(\.eveningCheckReminder)) {
+                    settingLabel("Akşam kayıt hatırlatması", "O gün hiç kayıt yoksa bir kez hatırlatır")
+                }
+                if appSettings.eveningCheckReminder {
+                    DatePicker("Hatırlatma saati", selection: eveningTimeBinding, displayedComponents: .hourAndMinute)
+                }
+                Toggle(isOn: binding(\.mediaPlanReminders)) {
+                    settingLabel("Aile medya planı hatırlatmaları", "Planınızdaki ekransız zamanlar başlarken")
+                }
+            }
+
+            if appSettings.notificationsEnabled && notificationManager.authorizationStatus == .notDetermined {
+                Button {
+                    Task {
+                        await notificationManager.requestAuthorizationIfNeeded()
+                        await rescheduleNotifications()
+                    }
+                } label: {
+                    Label("Hatırlatmalara İzin Ver", systemImage: "bell.badge")
                 }
             }
 
@@ -301,6 +324,23 @@ struct ChildrenSettingsView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            NavigationLink {
+                WhatsNewView(isSheet: false)
+            } label: {
+                Label("Neler Değişti", systemImage: "sparkles")
+            }
+            Button {
+                LaunchSheetCoordinator.shared.requestOnboardingReplay()
+            } label: {
+                Label("Tanıtımı Yeniden Göster", systemImage: "play.rectangle")
+            }
+            HStack {
+                Label("Sürüm", systemImage: "info.circle")
+                Spacer()
+                Text(ReleaseNotes.versionText)
+                    .foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .combine)
         } header: {
             Text("Hakkında")
         } footer: {
@@ -329,10 +369,22 @@ struct ChildrenSettingsView: View {
                 appSettings[keyPath: keyPath] = newValue
                 Task {
                     if newValue { await notificationManager.requestAuthorizationIfNeeded() }
-                    await notificationManager.rescheduleAll(preferences: appSettings.notificationPreferences, children: children)
+                    await rescheduleNotifications()
                 }
             }
         )
+    }
+
+    private func rescheduleNotifications() async {
+        await notificationManager.rescheduleAll(preferences: appSettings.notificationPreferences,
+                                                children: children,
+                                                context: modelContext)
+    }
+
+    /// Bir modelin tüm kayıtlarını tek tek siler (toplu silme yerine; ilişkisiz modellerde güvenli yol).
+    private func deleteAll<T: PersistentModel>(_ type: T.Type) throws {
+        let items = try modelContext.fetch(FetchDescriptor<T>())
+        for item in items { modelContext.delete(item) }
     }
 
     private func deleteChild(_ child: ChildProfile) {
@@ -358,14 +410,17 @@ struct ChildrenSettingsView: View {
 
     private func clearAllData() {
         do {
-            try modelContext.delete(model: ContentRatingData.self)
-            try modelContext.delete(model: ScreenSession.self)
-            try modelContext.delete(model: AnalysisReport.self)
-            try modelContext.delete(model: CourseSchedule.self)
-            try modelContext.delete(model: ChildProfile.self)
-            try modelContext.delete(model: DailyTip.self)
-            try modelContext.delete(model: QuickTemplateModel.self)
-            try modelContext.delete(model: AppSettings.self)
+            try deleteAll(ContentRatingData.self)
+            try deleteAll(ScreenSession.self)
+            try deleteAll(AnalysisReport.self)
+            try deleteAll(CourseSchedule.self)
+            try deleteAll(ScreenFreeActivity.self)
+            try deleteAll(ScreenFreeDayMark.self)
+            try deleteAll(MediaPlan.self)
+            try deleteAll(ChildProfile.self)
+            try deleteAll(DailyTip.self)
+            try deleteAll(QuickTemplateModel.self)
+            try deleteAll(AppSettings.self)
             try modelContext.save()
         } catch {
             errorMessage = "Veriler tamamen silinemedi: \(error.localizedDescription)"
@@ -374,7 +429,7 @@ struct ChildrenSettingsView: View {
         // Dışa aktarılmış geçici dosyalar
         let tmp = FileManager.default.temporaryDirectory
         if let files = try? FileManager.default.contentsOfDirectory(at: tmp, includingPropertiesForKeys: nil) {
-            for file in files where file.pathExtension.lowercased() == "csv" || file.pathExtension.lowercased() == "txt" {
+            for file in files where ["csv", "txt", "pdf"].contains(file.pathExtension.lowercased()) {
                 try? FileManager.default.removeItem(at: file)
             }
         }

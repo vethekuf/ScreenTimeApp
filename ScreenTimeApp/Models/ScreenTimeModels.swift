@@ -22,7 +22,13 @@ final class ScreenSession {
     var createdAt: Date
     var updatedAt: Date
     var syncedAt: Date?
-    
+
+    // MARK: - v1.2 bağlam alanları. Eski kayıtlarda nil. Adlar SABİT (değiştirmeyin).
+    var placeRaw: String? = nil
+    var duringMeal: Bool? = nil
+    var nearBedtime: Bool? = nil
+    var reasonRaw: String? = nil
+
     init(
         startTime: Date,
         endTime: Date,
@@ -42,14 +48,14 @@ final class ScreenSession {
         self.childId = childId
         self.startTime = startTime
         self.endTime = endTime
-        self.durationMinutes = Int(endTime.timeIntervalSince(startTime) / 60)
+        self.durationMinutes = max(0, Int(endTime.timeIntervalSince(startTime) / 60))
         self.contentCategory = contentCategory
         self.specificContent = specificContent
         self.deviceType = deviceType
         self.context = context
         self.coViewing = coViewing
         self.parentNotes = parentNotes
-        self.contentRating = nil
+        self.contentRating = contentRating
         self.academicFlags = []
         self.wasManualEntry = wasManualEntry
         self.createdAt = Date()
@@ -332,7 +338,10 @@ final class AnalysisReport {
     var warnings: [Warning]
     var generatedAt: Date
     var syncedAt: Date?
-    
+
+    /// v1.2 ek rapor verileri (ekransız etkinlik, gelişim dengesi, karşılaştırma...). JSON: ReportExtras. Ad SABİT.
+    var extrasJSON: String? = nil
+
     enum ReportType: String, Codable, CaseIterable {
         case daily = "Günlük"
         case threeDays = "3 Günlük"

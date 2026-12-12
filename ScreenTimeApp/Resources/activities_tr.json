@@ -1,0 +1,430 @@
+{
+  "surum": "1.0.0",
+  "dil": "tr",
+  "kanitEtiketleri": {
+    "guclu": { "simge": "✅", "kisa": "Güçlü bilgi", "metin": "✅ Güçlü bilgi: Birçok araştırmada tekrar gösterilmiş" },
+    "uzman": { "simge": "📘", "kisa": "Uzman önerisi", "metin": "📘 Uzman önerisi: Kurumların (AAP, DSÖ) resmî tavsiyesi" },
+    "yeni": { "simge": "🔎", "kisa": "Yeni bulgu", "metin": "🔎 Yeni bulgu: Yapılan bilimsel araştırmalarda gözlemlenmiştir" }
+  },
+  "gelisimAlanlari": [
+    { "id": "hareket", "ad": "Hareket", "sembol": "figure.run", "sembolYedek": "figure.walk", "aciklama": "Büyük ve küçük kas becerileri, denge, koordinasyon ve fiziksel aktivite." },
+    { "id": "dil", "ad": "Dil", "sembol": "bubble.left.and.bubble.right.fill", "sembolYedek": "bubble.left.fill", "aciklama": "Konuşma, dinleme, kelime dağarcığı ve okuma-yazmaya hazırlık." },
+    { "id": "sosyal", "ad": "Sosyal", "sembol": "person.2.fill", "sembolYedek": "person.2.fill", "aciklama": "Paylaşma, sıra bekleme, iş birliği, duyguları tanıma ve ilişki kurma." },
+    { "id": "yaraticilik", "ad": "Yaratıcılık", "sembol": "paintpalette.fill", "sembolYedek": "paintbrush.fill", "aciklama": "Hayal gücü, sanat, müzik ve kendini ifade etme." },
+    { "id": "zihin", "ad": "Zihin", "sembol": "puzzlepiece.fill", "sembolYedek": "lightbulb.fill", "aciklama": "Problem çözme, dikkat, bellek, sayılar ve uzamsal düşünme." },
+    { "id": "gunluk", "ad": "Günlük beceriler", "sembol": "tshirt.fill", "sembolYedek": "house.fill", "aciklama": "Öz bakım, ev işlerine katılım, sorumluluk ve bağımsızlık." }
+  ],
+  "kategoriler": [
+    {
+      "id": "hareket_acik_hava",
+      "ad": "Hareket ve açık hava",
+      "sembol": "figure.run",
+      "sembolYedek": "figure.walk",
+      "renkOnerisi": "green",
+      "kazanimNotlari": [
+        { "id": "KN-HRK-01", "metin": "Açık havada aktif oyun, çocukların sağlıklı gelişimi için önemli görülür; uzmanlar evde, okulda ve toplumda çocuğun kendi yönettiği dış mekân oyununun artırılmasını önerir.", "etiket": "uzman", "kaynakIdleri": ["TREMBLAY2015"] },
+        { "id": "KN-HRK-02", "metin": "Fiziksel aktivite, çocuklarda dikkat ve düşünme becerileriyle olumlu yönde ilişkili bulunmuştur; okul başarısı üzerindeki etkisi ise henüz net değildir.", "etiket": "yeni", "kaynakIdleri": ["DONNELLY2016"] }
+      ],
+      "sureHedefleri": [
+        {
+          "id": "SH-HRK-BEBEK",
+          "yasMinAy": 0, "yasMaxAy": 11,
+          "olcut": "yuzustu_dakika",
+          "ilgiliEtkinlikIdleri": ["yuzustu_zaman"],
+          "hedefDakikaGunluk": 30,
+          "hedefAciklama": "Henüz kendi başına hareket edemeyen bebekler için uyanıkken, gün içine yayılmış en az 30 dakika yüzüstü zaman.",
+          "metinHedefAltinda": "Bugün yüzüstü zamana {kalan} dakika daha ekleyebilirsiniz; kısa aralıklarla, bebek uyanıkken ve yanında siz varken.",
+          "metinHedefeUlasti": "Bugün yüzüstü zaman önerisine ulaştınız. Bu oyun, bebeklerin kaba motor gelişimiyle ilişkili bulunmuştur.",
+          "etiket": "uzman",
+          "kaynakIdleri": ["WHO2019", "HEWITT2020"]
+        },
+        {
+          "id": "SH-HRK-1-2",
+          "yasMinAy": 12, "yasMaxAy": 35,
+          "olcut": "hareket_dakika",
+          "hedefDakikaGunluk": 180,
+          "hedefAciklama": "1-2 yaş: gün içine yayılmış, her yoğunlukta en az 180 dakika fiziksel aktivite.",
+          "metinHedefAltinda": "Bugün kaydedilen hareket süresi {kayitli} dakika. Kısa yürüyüşler, dans ya da top oyunu ile gün içine hareket serpiştirebilirsiniz.",
+          "metinHedefeUlasti": "Bugün 180 dakikalık hareket önerisine ulaşıldı. Hareketli bir gün, sağlıklı büyümeyi destekler.",
+          "etiket": "uzman",
+          "kaynakIdleri": ["WHO2019"]
+        },
+        {
+          "id": "SH-HRK-3-4",
+          "yasMinAy": 36, "yasMaxAy": 59,
+          "olcut": "hareket_dakika",
+          "hedefDakikaGunluk": 180,
+          "altHedef": { "olcut": "orta_yuksek_yogunluk_dakika", "hedefDakikaGunluk": 60 },
+          "hedefAciklama": "3-4 yaş: gün içine yayılmış en az 180 dakika fiziksel aktivite; bunun en az 60 dakikası orta-yüksek yoğunlukta (nefes nefese bırakan koşma, zıplama gibi).",
+          "metinHedefAltinda": "Bugün kaydedilen hareket süresi {kayitli} dakika. Koşmaca, saklambaç ya da parkta tırmanma gibi tempolu oyunlar orta-yüksek yoğunluk hedefini destekler.",
+          "metinHedefeUlasti": "Bugün 180 dakikalık hareket önerisine ulaşıldı. Harika bir denge!",
+          "etiket": "uzman",
+          "kaynakIdleri": ["WHO2019"]
+        },
+        {
+          "id": "SH-HRK-5-17",
+          "yasMinAy": 60, "yasMaxAy": 216,
+          "olcut": "orta_yuksek_yogunluk_dakika",
+          "hedefDakikaGunluk": 60,
+          "hedefAciklama": "5-17 yaş: hafta boyunca günde ortalama en az 60 dakika orta-yüksek yoğunlukta, çoğunlukla aerobik aktivite; haftada en az 3 gün yüksek yoğunluklu ve kas-kemik güçlendirici etkinlik.",
+          "hedefTipi": "haftalik_ortalama",
+          "metinHedefAltinda": "Bu hafta günlük ortalama {ortalama} dakika tempolu hareket kaydedildi. Bisiklet, top oyunu ya da ip atlama ortalamayı yükseltmenin keyifli yollarıdır.",
+          "metinHedefeUlasti": "Bu hafta günlük ortalama 60 dakika tempolu hareket önerisine ulaşıldı.",
+          "etiket": "uzman",
+          "kaynakIdleri": ["BULL2020"]
+        }
+      ],
+      "uyarilar": [
+        { "id": "UY-HRK-OTURMA", "yasMinAy": 0, "yasMaxAy": 59, "metin": "5 yaş altındaki çocukların bir seferde 1 saatten uzun süre puset, mama sandalyesi gibi yerlerde bağlı/oturur kalmaması önerilir.", "etiket": "uzman", "kaynakIdleri": ["WHO2019"] }
+      ]
+    },
+    {
+      "id": "dil_kitap",
+      "ad": "Dil ve kitap",
+      "sembol": "book.fill",
+      "sembolYedek": "book.fill",
+      "renkOnerisi": "orange",
+      "kazanimNotlari": [
+        { "id": "KN-DIL-01", "metin": "Küçük çocuklarla düzenli sesli okuma, dil ve okuma-yazmaya hazırlık becerilerini ve ebeveyn-çocuk ilişkisini destekler; AAP bunu bebeklikten itibaren önerir.", "etiket": "uzman", "kaynakIdleri": ["HIGH2014"] },
+        { "id": "KN-DIL-02", "metin": "Okurken soru sorup çocuğu anlatıcı yapmak (diyalojik okuma), özellikle çocuğun konuşurken kullandığı kelime dağarcığıyla ilişkili bulunmuştur.", "etiket": "guclu", "kaynakIdleri": ["MOL2008"] },
+        { "id": "KN-DIL-03", "metin": "Yetişkinle karşılıklı konuşma sırası sayısı, duyulan kelime sayısından bağımsız olarak çocuğun dil becerileri ve dil ile ilgili beyin etkinliğiyle ilişkili bulunmuştur.", "etiket": "yeni", "kaynakIdleri": ["ROMEO2018"] }
+      ],
+      "sureHedefleri": [
+        {
+          "id": "SH-DIL-GUNLUK",
+          "yasMinAy": 0, "yasMaxAy": 72,
+          "olcut": "gun_sayisi",
+          "hedefTipi": "haftalik_gun",
+          "hedefGunHaftalik": 7,
+          "hedefAciklama": "AAP sabit bir dakika önermez; birlikte kitap okumanın her gün, keyifli bir rutin olmasını önerir.",
+          "metinHedefAltinda": "Bu hafta {gun} gün kitap kaydı var. Yatmadan önce 1 kısa kitap bile rutini sürdürmeye yeter.",
+          "metinHedefeUlasti": "Bu hafta her gün kitapla buluşuldu!",
+          "etiket": "uzman",
+          "kaynakIdleri": ["HIGH2014"]
+        }
+      ]
+    },
+    {
+      "id": "yaraticilik_sanat",
+      "ad": "Yaratıcılık ve sanat",
+      "sembol": "paintpalette.fill",
+      "sembolYedek": "paintbrush.fill",
+      "renkOnerisi": "pink",
+      "kazanimNotlari": [
+        { "id": "KN-YRT-01", "metin": "Gelişime uygun oyun; sosyal-duygusal, bilişsel, dil ve öz düzenleme becerilerini destekleyen eşsiz bir fırsat olarak tanımlanır.", "etiket": "uzman", "kaynakIdleri": ["YOGMAN2018"] },
+        { "id": "KN-YRT-02", "metin": "Hayali (rol) oyun, dil ve duygu gelişimine giden birçok yoldan biri olarak görülür; tek başına 'şart' olduğuna dair kanıt henüz yetersizdir.", "etiket": "yeni", "kaynakIdleri": ["LILLARD2013"] }
+      ],
+      "sureHedefleri": []
+    },
+    {
+      "id": "zihin_problem",
+      "ad": "Zihin ve problem çözme",
+      "sembol": "puzzlepiece.fill",
+      "sembolYedek": "lightbulb.fill",
+      "renkOnerisi": "purple",
+      "kazanimNotlari": [
+        { "id": "KN-ZHN-01", "metin": "Kural hatırlamayı, kendini durdurmayı ve giderek zorlaşan pratiği içeren oyunlar, çocuklarda yürütücü işlevleri (dikkat, çalışma belleği, öz denetim) destekleyen etkinlikler arasındadır.", "etiket": "guclu", "kaynakIdleri": ["DIAMOND2011"] },
+        { "id": "KN-ZHN-02", "metin": "Okula başlarken erken matematik ve dikkat becerileri, sonraki okul başarısının en güçlü göstergeleri arasında bulunmuştur.", "etiket": "guclu", "kaynakIdleri": ["DUNCAN2007"] }
+      ],
+      "sureHedefleri": []
+    },
+    {
+      "id": "aile_sosyal",
+      "ad": "Aile ve sosyal",
+      "sembol": "person.3.fill",
+      "sembolYedek": "person.3.fill",
+      "renkOnerisi": "teal",
+      "kazanimNotlari": [
+        { "id": "KN-ALE-01", "metin": "Oyun, çocukların ihtiyaç duyduğu güvenli, istikrarlı ve besleyici ilişkilerin kurulmasını destekler; birlikte oynanan oyun stres tepkisinin düzenlenmesine de yardımcı olur.", "etiket": "uzman", "kaynakIdleri": ["YOGMAN2018"] },
+        { "id": "KN-ALE-02", "metin": "Haftada 3 veya daha fazla ailece yemek yiyen çocuk ve ergenlerde sağlıklı kilo ve beslenme örüntüleri daha sık görülmüştür.", "etiket": "guclu", "kaynakIdleri": ["HAMMONS2011"] }
+      ],
+      "sureHedefleri": [
+        {
+          "id": "SH-ALE-YEMEK",
+          "yasMinAy": 24, "yasMaxAy": 216,
+          "olcut": "aile_yemegi_sayisi",
+          "ilgiliEtkinlikIdleri": ["aile_yemegi"],
+          "hedefTipi": "haftalik_sayi",
+          "hedefSayiHaftalik": 3,
+          "hedefAciklama": "Haftada en az 3 ailece yemek.",
+          "metinHedefAltinda": "Bu hafta {sayi} ailece yemek kaydedildi. Bir akşam yemeğini ekransız aile buluşmasına çevirmeye ne dersiniz?",
+          "metinHedefeUlasti": "Bu hafta en az 3 ailece yemek kaydedildi. Sofra sohbetleri çok değerli!",
+          "etiket": "guclu",
+          "kaynakIdleri": ["HAMMONS2011"]
+        }
+      ]
+    },
+    {
+      "id": "gunluk_beceri",
+      "ad": "Günlük yaşam becerileri",
+      "sembol": "tshirt.fill",
+      "sembolYedek": "house.fill",
+      "renkOnerisi": "yellow",
+      "kazanimNotlari": [
+        { "id": "KN-GNL-01", "metin": "Günlük işlere katılmak; sıra, plan ve kural takip etmeyi gerektirdiği için çocuğa bağımsızlık ve sorumluluk deneyimi sunar.", "etiket": null, "kaynakIdleri": [], "not": "Kanıt iddiası içermeyen betimleyici not; etiket gösterilmez." },
+        { "id": "KN-GNL-02", "metin": "Yeni bir sebzeyi tekrar tekrar tatma fırsatı, çocukların o sebzeyi daha çok sevmesi ve yemesiyle ilişkili bulunmuştur; mutfakta yardım bu tanışma için doğal bir fırsattır.", "etiket": "yeni", "kaynakIdleri": ["WARDLE2003"] }
+      ],
+      "sureHedefleri": []
+    },
+    {
+      "id": "dinlenme",
+      "ad": "Dinlenme",
+      "sembol": "moon.stars.fill",
+      "sembolYedek": "moon.fill",
+      "renkOnerisi": "indigo",
+      "kazanimNotlari": [
+        { "id": "KN-DNL-01", "metin": "Her gece aynı sırayla yapılan yatma rutini; daha erken yatma, daha hızlı uykuya dalma ve daha uzun uykuyla ilişkili bulunmuştur ve rutin sıklaştıkça ilişki güçlenmiştir.", "etiket": "yeni", "kaynakIdleri": ["MINDELL2015"] },
+        { "id": "KN-DNL-02", "metin": "Uyku tıbbı uzmanları yaşa göre uyku süresi önerir: 1-2 yaş 11-14 saat, 3-5 yaş 10-13 saat (şekerlemeler dahil), 6-12 yaş 9-12 saat, 13-18 yaş 8-10 saat.", "etiket": "uzman", "kaynakIdleri": ["PARUTHI2016"] }
+      ],
+      "sureHedefleri": [
+        { "id": "SH-UYK-4-11AY", "yasMinAy": 4, "yasMaxAy": 11, "olcut": "uyku_saat", "hedefAraligiSaat": [12, 16], "hedefAciklama": "4-11 ay: şekerlemeler dahil 12-16 saat.", "etiket": "uzman", "kaynakIdleri": ["PARUTHI2016", "WHO2019"] },
+        { "id": "SH-UYK-1-2", "yasMinAy": 12, "yasMaxAy": 35, "olcut": "uyku_saat", "hedefAraligiSaat": [11, 14], "hedefAciklama": "1-2 yaş: şekerlemeler dahil 11-14 saat.", "etiket": "uzman", "kaynakIdleri": ["PARUTHI2016", "WHO2019"] },
+        { "id": "SH-UYK-3-5", "yasMinAy": 36, "yasMaxAy": 71, "olcut": "uyku_saat", "hedefAraligiSaat": [10, 13], "hedefAciklama": "3-5 yaş: şekerlemeler dahil 10-13 saat.", "etiket": "uzman", "kaynakIdleri": ["PARUTHI2016", "WHO2019"] },
+        { "id": "SH-UYK-6-12", "yasMinAy": 72, "yasMaxAy": 155, "olcut": "uyku_saat", "hedefAraligiSaat": [9, 12], "hedefAciklama": "6-12 yaş: 9-12 saat.", "etiket": "uzman", "kaynakIdleri": ["PARUTHI2016"] },
+        { "id": "SH-UYK-13-18", "yasMinAy": 156, "yasMaxAy": 216, "olcut": "uyku_saat", "hedefAraligiSaat": [8, 10], "hedefAciklama": "13-18 yaş: 8-10 saat.", "etiket": "uzman", "kaynakIdleri": ["PARUTHI2016"] }
+      ],
+      "sureNotu": "0-3 ay için Paruthi 2016 öneri vermez; DSÖ 2019 0-3 ay için 14-17 saat önerir. Uygulama bu yaşta uyku hedefi göstermemeli veya yalnızca DSÖ aralığını bilgi olarak sunmalıdır."
+    }
+  ],
+  "etkinlikler": [
+    { "id": "yuzustu_zaman", "ad": "Yüzüstü zaman (karın üstü oyun)", "kategoriId": "hareket_acik_hava", "sembol": "teddybear.fill", "sembolYedek": "star.fill", "alanlar": ["hareket"], "yasMinAy": 0, "yasMaxAy": 12, "yogunlukTahmini": "hafif", "kazanimNotu": "Bebek uyanıkken yapılan yüzüstü zaman, kaba motor gelişim ve yuvarlanma, emekleme gibi hareket becerileriyle ilişkili bulunmuştur. Her zaman gözetim altında yapılmalıdır.", "etiket": "uzman", "kaynakIdleri": ["WHO2019", "HEWITT2020"] },
+    { "id": "parkta_oyun", "ad": "Parkta oyun", "kategoriId": "hareket_acik_hava", "sembol": "figure.play", "sembolYedek": "sun.max.fill", "alanlar": ["hareket", "sosyal"], "yasMinAy": 12, "yasMaxAy": 144, "yogunlukTahmini": "degisken", "kazanimNotu": "Parkta tırmanmak, kaymak ve koşmak, uzmanların artırılmasını önerdiği aktif açık hava oyununun güzel bir örneğidir.", "etiket": "uzman", "kaynakIdleri": ["TREMBLAY2015"] },
+    { "id": "bisiklet", "ad": "Bisiklet", "kategoriId": "hareket_acik_hava", "sembol": "bicycle", "sembolYedek": "bicycle", "alanlar": ["hareket"], "yasMinAy": 24, "yasMaxAy": 216, "yogunlukTahmini": "orta_yuksek", "kazanimNotu": "Bisiklet (ya da denge bisikleti) dengeyi ve koordinasyonu çalıştırır; tempolu sürüş, günlük orta-yüksek yoğunluklu hareket hedefine katkı sağlar. Kask kullanmayı unutmayın.", "etiket": "uzman", "kaynakIdleri": ["WHO2019", "BULL2020"] },
+    { "id": "scooter", "ad": "Scooter", "kategoriId": "hareket_acik_hava", "sembol": "scooter", "sembolYedek": "figure.run", "alanlar": ["hareket"], "yasMinAy": 36, "yasMaxAy": 216, "yogunlukTahmini": "orta_yuksek", "kazanimNotu": "Scooter denge ve bacak kaslarını çalıştıran, açık havada yapılan keyifli bir harekettir; günlük hareket süresine katkı sağlar.", "etiket": "uzman", "kaynakIdleri": ["WHO2019", "BULL2020"] },
+    { "id": "paten", "ad": "Paten", "kategoriId": "hareket_acik_hava", "sembol": "figure.skating", "sembolYedek": "figure.run", "alanlar": ["hareket"], "yasMinAy": 48, "yasMaxAy": 216, "yogunlukTahmini": "orta_yuksek", "kazanimNotu": "Paten denge ve koordinasyonu güçlendirir; koruyucu ekipmanla yapılan tempolu paten, orta-yüksek yoğunluklu hareket sayılabilir.", "etiket": "uzman", "kaynakIdleri": ["BULL2020"] },
+    { "id": "yuruyus", "ad": "Yürüyüş", "kategoriId": "hareket_acik_hava", "sembol": "figure.walk", "sembolYedek": "figure.walk", "alanlar": ["hareket", "dil"], "yasMinAy": 12, "yasMaxAy": 216, "yogunlukTahmini": "hafif", "kazanimNotu": "Birlikte yürüyüş hem günlük hareket süresine eklenir hem de yol boyunca sohbet için doğal bir fırsat sunar.", "etiket": "uzman", "kaynakIdleri": ["WHO2019"] },
+    { "id": "doga_gezisi", "ad": "Doğa gezisi", "kategoriId": "hareket_acik_hava", "sembol": "figure.hiking", "sembolYedek": "leaf.fill", "alanlar": ["hareket", "zihin"], "yasMinAy": 24, "yasMaxAy": 216, "yogunlukTahmini": "degisken", "kazanimNotu": "Doğada ve açık havada aktif oyuna erişim, uzmanlarca sağlıklı çocuk gelişimi için önemli kabul edilir; doğa merakı keşfetmeyi de destekler.", "etiket": "uzman", "kaynakIdleri": ["TREMBLAY2015"] },
+    { "id": "kum_su_oyunu", "ad": "Kum ve su oyunu", "kategoriId": "hareket_acik_hava", "sembol": "beach.umbrella.fill", "sembolYedek": "drop.fill", "alanlar": ["hareket", "yaraticilik", "zihin"], "yasMinAy": 12, "yasMaxAy": 96, "yogunlukTahmini": "hafif", "kazanimNotu": "Doldurup boşaltmak, kalıp yapmak ve şekil vermek, el becerilerini ve keşfederek öğrenmeyi destekleyen serbest oyun fırsatlarıdır. Su başında sürekli gözetim şarttır.", "etiket": "uzman", "kaynakIdleri": ["YOGMAN2018"] },
+    { "id": "futbol", "ad": "Futbol / top oyunu", "kategoriId": "hareket_acik_hava", "sembol": "figure.soccer", "sembolYedek": "figure.run", "alanlar": ["hareket", "sosyal"], "yasMinAy": 36, "yasMaxAy": 216, "yogunlukTahmini": "orta_yuksek", "kazanimNotu": "Koşma ve top sürme orta-yüksek yoğunluklu harekettir; takım halinde oynamak sıra, kural ve iş birliği deneyimi sunar.", "etiket": "uzman", "kaynakIdleri": ["BULL2020"] },
+    { "id": "basketbol", "ad": "Basketbol", "kategoriId": "hareket_acik_hava", "sembol": "figure.basketball", "sembolYedek": "figure.run", "alanlar": ["hareket", "sosyal"], "yasMinAy": 48, "yasMaxAy": 216, "yogunlukTahmini": "orta_yuksek", "kazanimNotu": "Zıplama ve koşu içerdiği için hem aerobik hem kas-kemik güçlendirici hareket önerilerine katkı sağlar.", "etiket": "uzman", "kaynakIdleri": ["BULL2020"] },
+    { "id": "yuzme", "ad": "Yüzme", "kategoriId": "hareket_acik_hava", "sembol": "figure.pool.swim", "sembolYedek": "drop.fill", "alanlar": ["hareket"], "yasMinAy": 12, "yasMaxAy": 216, "yogunlukTahmini": "orta_yuksek", "kazanimNotu": "AAP, 1 yaşından itibaren yüzme derslerinin boğulmaya karşı katmanlı önlemlerden biri olabileceğini belirtir; dersler tek başına güvenlik sağlamaz, sürekli yetişkin gözetimi gerekir.", "etiket": "uzman", "kaynakIdleri": ["DENNY2019"] },
+    { "id": "jimnastik", "ad": "Jimnastik / takla", "kategoriId": "hareket_acik_hava", "sembol": "figure.gymnastics", "sembolYedek": "figure.run", "alanlar": ["hareket"], "yasMinAy": 24, "yasMaxAy": 216, "yogunlukTahmini": "orta_yuksek", "kazanimNotu": "Denge, esneklik ve kas gücü gerektiren hareketler, kas-kemik güçlendirici etkinlik önerisiyle uyumludur.", "etiket": "uzman", "kaynakIdleri": ["BULL2020"] },
+    { "id": "dans", "ad": "Dans", "kategoriId": "hareket_acik_hava", "sembol": "figure.dance", "sembolYedek": "music.note", "alanlar": ["hareket", "yaraticilik"], "yasMinAy": 12, "yasMaxAy": 216, "yogunlukTahmini": "degisken", "kazanimNotu": "Müzikle hareket etmek hem günlük hareket süresine eklenir hem de kendini ifade etmenin keyifli bir yoludur.", "etiket": "uzman", "kaynakIdleri": ["WHO2019"] },
+    { "id": "saklambac", "ad": "Saklambaç / kovalamaca", "kategoriId": "hareket_acik_hava", "sembol": "eye.slash.fill", "sembolYedek": "eye.slash.fill", "alanlar": ["hareket", "sosyal", "zihin"], "yasMinAy": 30, "yasMaxAy": 144, "yogunlukTahmini": "orta_yuksek", "kazanimNotu": "Koşmaca oyunları tempolu harekettir; kurala uymak ve sırayı beklemek de öz denetimi çalıştırır.", "etiket": "uzman", "kaynakIdleri": ["WHO2019", "YOGMAN2018"] },
+    { "id": "ip_atlama", "ad": "İp atlama", "kategoriId": "hareket_acik_hava", "sembol": "figure.jumprope", "sembolYedek": "figure.run", "alanlar": ["hareket"], "yasMinAy": 60, "yasMaxAy": 216, "yogunlukTahmini": "orta_yuksek", "kazanimNotu": "Zıplama içeren oyunlar, haftada en az 3 gün önerilen kas-kemik güçlendirici etkinliklere örnektir.", "etiket": "uzman", "kaynakIdleri": ["BULL2020"] },
+    { "id": "tirmanma", "ad": "Tırmanma", "kategoriId": "hareket_acik_hava", "sembol": "figure.climbing", "sembolYedek": "figure.run", "alanlar": ["hareket", "zihin"], "yasMinAy": 24, "yasMaxAy": 144, "yogunlukTahmini": "orta_yuksek", "kazanimNotu": "Makul riskler içeren açık hava oyunu (tırmanmak gibi), uzmanlarca çocuk gelişiminin doğal bir parçası olarak görülür; güvenli ortam ve gözetimle yapılmalıdır.", "etiket": "uzman", "kaynakIdleri": ["TREMBLAY2015"] },
+    { "id": "top_yakalama", "ad": "Top atma-yakalama", "kategoriId": "hareket_acik_hava", "sembol": "tennisball.fill", "sembolYedek": "circle.fill", "alanlar": ["hareket", "sosyal"], "yasMinAy": 12, "yasMaxAy": 144, "yogunlukTahmini": "hafif", "kazanimNotu": "Atmak ve yakalamak göz-el koordinasyonunu çalıştırır; karşılıklı oynandığında sıra alma deneyimi sunar.", "etiket": "uzman", "kaynakIdleri": ["YOGMAN2018"] },
+    { "id": "bahce_toprak", "ad": "Bahçede toprak oyunu", "kategoriId": "hareket_acik_hava", "sembol": "leaf.fill", "sembolYedek": "leaf.fill", "alanlar": ["hareket", "zihin"], "yasMinAy": 18, "yasMaxAy": 144, "yogunlukTahmini": "hafif", "kazanimNotu": "Kazmak, ekmek ve böcek gözlemlemek doğada keşfederek öğrenmeyi destekler.", "etiket": "uzman", "kaynakIdleri": ["TREMBLAY2015"] },
+    { "id": "yoga_nefes", "ad": "Çocuk yogası / nefes oyunu", "kategoriId": "hareket_acik_hava", "sembol": "figure.mind.and.body", "sembolYedek": "wind", "alanlar": ["hareket", "zihin"], "yasMinAy": 36, "yasMaxAy": 216, "yogunlukTahmini": "hafif", "kazanimNotu": "Yoga ve farkındalık çalışmaları, çocuklarda yürütücü işlevleri desteklediği gösterilen etkinlikler arasında yer almıştır.", "etiket": "yeni", "kaynakIdleri": ["DIAMOND2011"] },
+    { "id": "takim_sporu", "ad": "Takım sporu / spor kulübü", "kategoriId": "hareket_acik_hava", "sembol": "sportscourt.fill", "sembolYedek": "figure.run", "alanlar": ["hareket", "sosyal"], "yasMinAy": 72, "yasMaxAy": 216, "yogunlukTahmini": "orta_yuksek", "kazanimNotu": "Düzenli spor, okul çağı ve ergenlikte önerilen günlük ortalama 60 dakika tempolu hareketin önemli bir parçası olabilir.", "etiket": "uzman", "kaynakIdleri": ["BULL2020"] },
+
+    { "id": "kendi_okudu", "ad": "Kendi kitap okudu / inceledi", "kategoriId": "dil_kitap", "sembol": "book.fill", "sembolYedek": "book.fill", "alanlar": ["dil", "zihin"], "yasMinAy": 24, "yasMaxAy": 216, "kazanimNotu": "Küçük yaşta resimli kitabı kendi başına incelemek, büyüdükçe kendi okumak; kitapla kurulan ilişkiyi ve okuma alışkanlığını destekler.", "etiket": "uzman", "kaynakIdleri": ["HIGH2014"] },
+    { "id": "ebeveyn_okudu", "ad": "Ebeveyn kitap okudu", "kategoriId": "dil_kitap", "sembol": "book.closed.fill", "sembolYedek": "book.fill", "alanlar": ["dil", "sosyal"], "yasMinAy": 0, "yasMaxAy": 120, "kazanimNotu": "Sesli okuma dil ve okuma-yazmaya hazırlığı destekler, ebeveyn-çocuk bağını güçlendirir; AAP bebeklikten itibaren önerir.", "etiket": "uzman", "kaynakIdleri": ["HIGH2014"] },
+    { "id": "birlikte_okuma_sohbet", "ad": "Birlikte okuma ve sohbet", "kategoriId": "dil_kitap", "sembol": "books.vertical.fill", "sembolYedek": "book.fill", "alanlar": ["dil", "sosyal", "zihin"], "yasMinAy": 18, "yasMaxAy": 120, "kazanimNotu": "Okurken \"Sence şimdi ne olacak?\" gibi sorular sormak ve çocuğun anlatmasına fırsat vermek, ifade edici kelime dağarcığıyla ilişkili bulunmuştur.", "etiket": "guclu", "kaynakIdleri": ["MOL2008"] },
+    { "id": "masal_anlatma", "ad": "Masal / hikâye anlatma", "kategoriId": "dil_kitap", "sembol": "text.book.closed.fill", "sembolYedek": "book.fill", "alanlar": ["dil", "yaraticilik"], "yasMinAy": 12, "yasMaxAy": 144, "kazanimNotu": "Hikâye anlatıp çocuğun sorularına yanıt vermek, dil gelişimiyle ilişkili karşılıklı konuşma fırsatları yaratır.", "etiket": "yeni", "kaynakIdleri": ["ROMEO2018"] },
+    { "id": "sarki_tekerleme", "ad": "Şarkı ve tekerleme", "kategoriId": "dil_kitap", "sembol": "music.mic", "sembolYedek": "music.note", "alanlar": ["dil", "sosyal"], "yasMinAy": 0, "yasMaxAy": 96, "kazanimNotu": "Bebeklikte ebeveynle aktif müzik yapmak (şarkı söylemek, el hareketleri), pasif müzik dinlemeye göre iletişimsel jestler ve sosyal davranışlarda daha iyi gelişimle ilişkili bulunmuştur.", "etiket": "yeni", "kaynakIdleri": ["GERRY2012"] },
+    { "id": "bilmece", "ad": "Bilmece ve kelime oyunu", "kategoriId": "dil_kitap", "sembol": "questionmark.bubble.fill", "sembolYedek": "questionmark.circle.fill", "alanlar": ["dil", "zihin"], "yasMinAy": 48, "yasMaxAy": 144, "kazanimNotu": "Bilmeceler ve kelime oyunları kelimeler üzerine düşünmeyi ve karşılıklı konuşmayı teşvik eden keyifli etkinliklerdir.", "etiket": null, "kaynakIdleri": [] },
+    { "id": "kutuphane", "ad": "Kütüphane / kitapçı ziyareti", "kategoriId": "dil_kitap", "sembol": "building.columns.fill", "sembolYedek": "book.fill", "alanlar": ["dil"], "yasMinAy": 12, "yasMaxAy": 216, "kazanimNotu": "Evde gelişime uygun kitaplara erişim, AAP'nin erken okuryazarlığı destekleme önerilerinin bir parçasıdır.", "etiket": "uzman", "kaynakIdleri": ["HIGH2014"] },
+    { "id": "gunu_anlatma", "ad": "Günü anlatma sohbeti", "kategoriId": "dil_kitap", "sembol": "bubble.left.and.bubble.right.fill", "sembolYedek": "bubble.left.fill", "alanlar": ["dil", "sosyal"], "yasMinAy": 24, "yasMaxAy": 216, "kazanimNotu": "Çocuğun anlattığına yanıt verip soruyla devam etmek, dil gelişimiyle ilişkili 'karşılıklı konuşma sırası' sayısını artırır.", "etiket": "yeni", "kaynakIdleri": ["ROMEO2018"] },
+
+    { "id": "resim", "ad": "Resim yapma", "kategoriId": "yaraticilik_sanat", "sembol": "paintpalette.fill", "sembolYedek": "paintbrush.fill", "alanlar": ["yaraticilik", "hareket"], "yasMinAy": 18, "yasMaxAy": 216, "kazanimNotu": "Resim yapmak hayal gücünü ve kalem tutma gibi ince motor becerileri çalıştırır; sanat etkinlikleri yürütücü işlevleri destekleyen etkinlikler arasında da anılır.", "etiket": "yeni", "kaynakIdleri": ["DIAMOND2011"] },
+    { "id": "boyama", "ad": "Boyama", "kategoriId": "yaraticilik_sanat", "sembol": "pencil.tip", "sembolYedek": "pencil", "alanlar": ["yaraticilik", "hareket"], "yasMinAy": 24, "yasMaxAy": 144, "kazanimNotu": "Boyama; el-göz koordinasyonu, renk seçimi ve sakin odaklanma için güzel bir fırsattır.", "etiket": null, "kaynakIdleri": [] },
+    { "id": "oyun_hamuru", "ad": "Oyun hamuru", "kategoriId": "yaraticilik_sanat", "sembol": "hands.sparkles.fill", "sembolYedek": "hand.raised.fill", "alanlar": ["yaraticilik", "hareket"], "yasMinAy": 24, "yasMaxAy": 96, "kazanimNotu": "Yoğurmak, yuvarlamak ve şekil vermek el kaslarını çalıştırır; serbest yaratıcı oyun gelişimin temel ihtiyaçlarındandır.", "etiket": "uzman", "kaynakIdleri": ["YOGMAN2018"] },
+    { "id": "kesme_yapistirma", "ad": "Kesme-yapıştırma", "kategoriId": "yaraticilik_sanat", "sembol": "scissors", "sembolYedek": "scissors", "alanlar": ["hareket", "yaraticilik"], "yasMinAy": 36, "yasMaxAy": 144, "kazanimNotu": "Çocuk makasıyla kesmek ve yapıştırmak ince motor becerileri ve adım adım planlamayı çalıştırır.", "etiket": null, "kaynakIdleri": [] },
+    { "id": "muzik_aleti", "ad": "Müzik aleti çalma", "kategoriId": "yaraticilik_sanat", "sembol": "pianokeys", "sembolYedek": "music.note", "alanlar": ["yaraticilik", "zihin", "sosyal"], "yasMinAy": 6, "yasMaxAy": 216, "kazanimNotu": "Bebeklikte yetişkinle birlikte aktif müzik yapmak, iletişim ve sosyal gelişimde olumlu farklarla ilişkili bulunmuştur. En önemlisi, birlikte keyifle yapılmasıdır.", "etiket": "yeni", "kaynakIdleri": ["GERRY2012"] },
+    { "id": "drama_kostum", "ad": "Drama / kostüm giyme", "kategoriId": "yaraticilik_sanat", "sembol": "theatermasks.fill", "sembolYedek": "star.fill", "alanlar": ["yaraticilik", "sosyal", "dil"], "yasMinAy": 36, "yasMaxAy": 144, "kazanimNotu": "Bir karaktere bürünmek hayal gücünü ve dili çalıştırır; hayali oyun gelişime giden birçok keyifli yoldan biridir.", "etiket": "yeni", "kaynakIdleri": ["LILLARD2013"] },
+    { "id": "evcilik", "ad": "Evcilik", "kategoriId": "yaraticilik_sanat", "sembol": "house.fill", "sembolYedek": "house.fill", "alanlar": ["yaraticilik", "sosyal", "dil"], "yasMinAy": 24, "yasMaxAy": 96, "kazanimNotu": "Evcilik gibi hayali oyunlar, günlük yaşamı canlandırma ve sırayla konuşma fırsatı sunar.", "etiket": "yeni", "kaynakIdleri": ["LILLARD2013"] },
+    { "id": "rol_oyunlari", "ad": "Rol oyunları (doktorculuk, marketçilik…)", "kategoriId": "yaraticilik_sanat", "sembol": "person.2.fill", "sembolYedek": "person.2.fill", "alanlar": ["yaraticilik", "sosyal", "dil"], "yasMinAy": 30, "yasMaxAy": 120, "kazanimNotu": "Rol oyunları iş birliği, pazarlık ve dil kullanımı için zengin fırsatlar sunar.", "etiket": "yeni", "kaynakIdleri": ["LILLARD2013"] },
+    { "id": "bilim_deneyi", "ad": "Basit bilim deneyi", "kategoriId": "yaraticilik_sanat", "sembol": "flask.fill", "sembolYedek": "lightbulb.fill", "alanlar": ["zihin", "yaraticilik"], "yasMinAy": 48, "yasMaxAy": 216, "kazanimNotu": "Tahmin edip denemek ve sonucu konuşmak merakı ve problem çözmeyi destekler.", "etiket": null, "kaynakIdleri": [] },
+
+    { "id": "kutu_oyunlari", "ad": "Kutu oyunları", "kategoriId": "zihin_problem", "sembol": "dice.fill", "sembolYedek": "dice.fill", "alanlar": ["zihin", "sosyal"], "yasMinAy": 36, "yasMaxAy": 216, "kazanimNotu": "Sayılı doğrusal tahta oyunlarının (yılan-merdiven gibi) birkaç kısa oturumu, okul öncesi çocukların sayı büyüklüğü bilgisini geliştirmiştir.", "etiket": "yeni", "kaynakIdleri": ["SIEGLER2008", "RAMANI2008"] },
+    { "id": "yapboz", "ad": "Yapboz", "kategoriId": "zihin_problem", "sembol": "puzzlepiece.fill", "sembolYedek": "puzzlepiece.fill", "alanlar": ["zihin", "hareket"], "yasMinAy": 18, "yasMaxAy": 216, "kazanimNotu": "2-4 yaş arasında yapbozla oynayan çocukların 4,5 yaşında şekilleri zihinde döndürme becerisinin daha iyi olduğu gözlenmiştir.", "etiket": "yeni", "kaynakIdleri": ["LEVINE2012"] },
+    { "id": "lego_blok", "ad": "Lego / blok inşa", "kategoriId": "zihin_problem", "sembol": "square.stack.3d.up.fill", "sembolYedek": "cube.fill", "alanlar": ["zihin", "yaraticilik", "hareket"], "yasMinAy": 18, "yasMaxAy": 216, "kazanimNotu": "3 yaşında bloklarla model kopyalama becerisi, aynı dönemdeki erken matematik becerileriyle ilişkili bulunmuştur.", "etiket": "yeni", "kaynakIdleri": ["VERDINE2014"] },
+    { "id": "hafiza_kartlari", "ad": "Hafıza kartları", "kategoriId": "zihin_problem", "sembol": "square.grid.2x2.fill", "sembolYedek": "square.grid.2x2", "alanlar": ["zihin"], "yasMinAy": 36, "yasMaxAy": 144, "kazanimNotu": "Hatırlamayı gerektiren ve giderek zorlaşan oyunlar, çalışma belleğini çalıştıran etkinliklerdendir.", "etiket": "guclu", "kaynakIdleri": ["DIAMOND2011"] },
+    { "id": "sayma_oyunlari", "ad": "Sayma oyunları", "kategoriId": "zihin_problem", "sembol": "textformat.123", "sembolYedek": "number", "alanlar": ["zihin", "dil"], "yasMinAy": 30, "yasMaxAy": 84, "kazanimNotu": "Okula başlarken erken matematik becerileri sonraki başarının güçlü göstergeleri arasındadır; merdivenleri, sofradaki çatalları saymak günlük fırsatlardır.", "etiket": "guclu", "kaynakIdleri": ["DUNCAN2007"] },
+    { "id": "eslestirme", "ad": "Eşleştirme ve sınıflama", "kategoriId": "zihin_problem", "sembol": "square.on.square", "sembolYedek": "square.on.square", "alanlar": ["zihin"], "yasMinAy": 18, "yasMaxAy": 72, "kazanimNotu": "Renk, şekil ya da büyüklüğe göre eşleştirmek, kuralları akılda tutmayı ve esnek düşünmeyi çalıştırır.", "etiket": null, "kaynakIdleri": [] },
+    { "id": "satranc", "ad": "Satranç / strateji oyunu", "kategoriId": "zihin_problem", "sembol": "checkerboard.rectangle", "sembolYedek": "dice.fill", "alanlar": ["zihin", "sosyal"], "yasMinAy": 60, "yasMaxAy": 216, "kazanimNotu": "Strateji oyunları planlama ve sıra beklemeyi içerir; keyif ve beceri için oynanmalı, 'zekâ artırma' beklentisi gerçekçi tutulmalıdır.", "etiket": null, "kaynakIdleri": [] },
+    { "id": "kurali_oyun", "ad": "Kurallı oyun (Kırmızı ışık-yeşil ışık, Heykel)", "kategoriId": "zihin_problem", "sembol": "hand.raised.fill", "sembolYedek": "hand.raised.fill", "alanlar": ["zihin", "hareket", "sosyal"], "yasMinAy": 36, "yasMaxAy": 120, "kazanimNotu": "Kuralı hatırlayıp kendini durdurmayı gerektiren oyunlar, öz denetim ve çalışma belleğini eğlenerek çalıştırır.", "etiket": "guclu", "kaynakIdleri": ["DIAMOND2011"] },
+
+    { "id": "ailece_vakit", "ad": "Ailece vakit", "kategoriId": "aile_sosyal", "sembol": "figure.2.and.child.holdinghands", "sembolYedek": "person.3.fill", "alanlar": ["sosyal", "dil"], "yasMinAy": 0, "yasMaxAy": 216, "kazanimNotu": "Birlikte oyun ve paylaşılan keyifli anlar, çocukların ihtiyaç duyduğu güvenli ve besleyici ilişkileri destekler.", "etiket": "uzman", "kaynakIdleri": ["YOGMAN2018", "GINSBURG2007"] },
+    { "id": "aile_yemegi", "ad": "Ailece ekransız yemek", "kategoriId": "aile_sosyal", "sembol": "fork.knife", "sembolYedek": "fork.knife", "alanlar": ["sosyal", "dil", "gunluk"], "yasMinAy": 12, "yasMaxAy": 216, "kazanimNotu": "Haftada 3 veya daha fazla ailece yemek, çocuk ve ergenlerde daha sağlıklı beslenme örüntüleriyle ilişkili bulunmuştur; AAP yemek saatlerinin ekransız olmasını önerir.", "etiket": "guclu", "kaynakIdleri": ["HAMMONS2011", "AAP2016_MYM"] },
+    { "id": "arkadasla_oyun", "ad": "Arkadaşlarla oyun", "kategoriId": "aile_sosyal", "sembol": "person.2.fill", "sembolYedek": "person.2.fill", "alanlar": ["sosyal", "dil"], "yasMinAy": 24, "yasMaxAy": 216, "kazanimNotu": "Küçük yaşta arkadaşlarla kurulan olumlu etkileşimler, ileriki yıllarda kardeş ve arkadaş ilişkilerindeki olumlu davranışlarla ilişkili bulunmuştur.", "etiket": "yeni", "kaynakIdleri": ["KRAMER2005"] },
+    { "id": "akraba_ziyareti", "ad": "Akraba ziyareti", "kategoriId": "aile_sosyal", "sembol": "person.3.sequence.fill", "sembolYedek": "person.3.fill", "alanlar": ["sosyal", "dil"], "yasMinAy": 0, "yasMaxAy": 216, "kazanimNotu": "Büyükanne-büyükbaba ve akrabalarla yüz yüze vakit, çocuğun sosyal çevresini genişleten değerli bir ilişki fırsatıdır.", "etiket": null, "kaynakIdleri": [] },
+    { "id": "kardesle_oyun", "ad": "Kardeşle oyun", "kategoriId": "aile_sosyal", "sembol": "person.2.circle.fill", "sembolYedek": "person.2.fill", "alanlar": ["sosyal"], "yasMinAy": 12, "yasMaxAy": 216, "kazanimNotu": "Kardeşle oyun; paylaşma, sıra bekleme ve anlaşmazlığı çözme pratiği için doğal bir alandır.", "etiket": null, "kaynakIdleri": [] },
+    { "id": "oyun_grubu", "ad": "Oyun grubu", "kategoriId": "aile_sosyal", "sembol": "person.3.fill", "sembolYedek": "person.3.fill", "alanlar": ["sosyal", "dil"], "yasMinAy": 12, "yasMaxAy": 72, "kazanimNotu": "Akranlarla oyun, sosyal-duygusal ve dil becerilerini destekleyen gelişime uygun oyun fırsatları sunar.", "etiket": "uzman", "kaynakIdleri": ["YOGMAN2018"] },
+    { "id": "kres_anaokulu", "ad": "Kreş / anaokulu", "kategoriId": "aile_sosyal", "sembol": "building.2.fill", "sembolYedek": "house.fill", "alanlar": ["sosyal", "dil", "zihin"], "yasMinAy": 12, "yasMaxAy": 72, "kazanimNotu": "Oyun temelli öğrenmeyi içeren dengeli bir program, uzmanlarca okul öncesi dönem için önerilir.", "etiket": "uzman", "kaynakIdleri": ["YOGMAN2018"] },
+
+    { "id": "mutfakta_yardim", "ad": "Mutfakta yardım", "kategoriId": "gunluk_beceri", "sembol": "fork.knife.circle.fill", "sembolYedek": "fork.knife", "alanlar": ["gunluk", "zihin", "hareket"], "yasMinAy": 30, "yasMaxAy": 216, "kazanimNotu": "Malzemeleri yıkamak, karıştırmak ve tatmak; yeni yiyeceklerle tekrar tekrar tanışmayı sağlar. Tekrarlı tatma, çocukların yeni bir sebzeyi daha çok sevmesiyle ilişkili bulunmuştur.", "etiket": "yeni", "kaynakIdleri": ["WARDLE2003"] },
+    { "id": "sofra_kurma", "ad": "Sofra kurma", "kategoriId": "gunluk_beceri", "sembol": "cup.and.saucer.fill", "sembolYedek": "fork.knife", "alanlar": ["gunluk", "zihin"], "yasMinAy": 30, "yasMaxAy": 144, "kazanimNotu": "Tabak ve çatalları kişi sayısına göre dağıtmak, günlük yaşamda saymayı ve eşleştirmeyi çalıştırır.", "etiket": null, "kaynakIdleri": [] },
+    { "id": "bitki_sulama", "ad": "Bitki sulama", "kategoriId": "gunluk_beceri", "sembol": "drop.fill", "sembolYedek": "drop.fill", "alanlar": ["gunluk", "zihin"], "yasMinAy": 24, "yasMaxAy": 144, "kazanimNotu": "Bir bitkiye düzenli bakmak sorumluluk duygusunu ve doğayı gözlemlemeyi destekler.", "etiket": null, "kaynakIdleri": [] },
+    { "id": "hayvan_bakma", "ad": "Hayvan bakma", "kategoriId": "gunluk_beceri", "sembol": "pawprint.fill", "sembolYedek": "pawprint.fill", "alanlar": ["gunluk", "sosyal"], "yasMinAy": 36, "yasMaxAy": 216, "kazanimNotu": "Evcil hayvanın mamasını ve suyunu vermek, yaşa uygun bir sorumluluk ve şefkat deneyimidir. Hijyen ve güvenlik için yetişkin desteği gerekir.", "etiket": null, "kaynakIdleri": [] },
+    { "id": "oyuncak_toplama", "ad": "Oyuncak toplama", "kategoriId": "gunluk_beceri", "sembol": "shippingbox.fill", "sembolYedek": "archivebox.fill", "alanlar": ["gunluk", "zihin"], "yasMinAy": 18, "yasMaxAy": 120, "kazanimNotu": "Oyuncakları türüne göre yerine koymak düzen alışkanlığı ve sınıflama becerisi kazandırır.", "etiket": null, "kaynakIdleri": [] },
+    { "id": "giyinme", "ad": "Kendi kendine giyinme", "kategoriId": "gunluk_beceri", "sembol": "tshirt.fill", "sembolYedek": "person.fill", "alanlar": ["gunluk", "hareket"], "yasMinAy": 18, "yasMaxAy": 72, "kazanimNotu": "Düğme, fermuar ve ayakkabı gibi adımlar ince motor becerileri ve bağımsızlığı destekler; sabırla zaman tanımak önemlidir.", "etiket": null, "kaynakIdleri": [] },
+    { "id": "camasir_ayirma", "ad": "Çamaşır ayırma / katlama", "kategoriId": "gunluk_beceri", "sembol": "basket.fill", "sembolYedek": "tray.fill", "alanlar": ["gunluk", "zihin"], "yasMinAy": 36, "yasMaxAy": 144, "kazanimNotu": "Çorapları eşleştirmek ve renklere göre ayırmak, ev işini bir eşleştirme oyununa dönüştürür.", "etiket": null, "kaynakIdleri": [] },
+    { "id": "alisveris_yardim", "ad": "Alışverişte yardım", "kategoriId": "gunluk_beceri", "sembol": "cart.fill", "sembolYedek": "bag.fill", "alanlar": ["gunluk", "zihin", "dil"], "yasMinAy": 36, "yasMaxAy": 216, "kazanimNotu": "Liste hazırlamak, ürün bulmak ve saymak; planlama, dil ve sayı becerilerini günlük yaşamda kullanma fırsatıdır.", "etiket": null, "kaynakIdleri": [] },
+    { "id": "oz_bakim", "ad": "Diş fırçalama / el yıkama", "kategoriId": "gunluk_beceri", "sembol": "sparkles", "sembolYedek": "sparkles", "alanlar": ["gunluk"], "yasMinAy": 18, "yasMaxAy": 96, "kazanimNotu": "Öz bakım adımlarını kendi yapmaya çalışmak bağımsızlığı destekler; küçük yaşta yetişkin desteği ve kontrolü sürmelidir.", "etiket": null, "kaynakIdleri": [] },
+
+    { "id": "ogle_uykusu", "ad": "Öğle uykusu (şekerleme)", "kategoriId": "dinlenme", "sembol": "bed.double.fill", "sembolYedek": "moon.zzz.fill", "alanlar": ["gunluk"], "yasMinAy": 0, "yasMaxAy": 72, "kazanimNotu": "Küçük çocuklarda önerilen günlük uyku süresi şekerlemeleri de kapsar (1-2 yaş 11-14 saat, 3-5 yaş 10-13 saat).", "etiket": "uzman", "kaynakIdleri": ["PARUTHI2016", "WHO2019"] },
+    { "id": "yatma_rutini", "ad": "Yatma rutini (banyo-kitap-sarılma)", "kategoriId": "dinlenme", "sembol": "moon.stars.fill", "sembolYedek": "moon.fill", "alanlar": ["gunluk", "dil"], "yasMinAy": 0, "yasMaxAy": 120, "kazanimNotu": "Her gece aynı sırayla yapılan rutin; daha erken yatma, daha hızlı uykuya dalma ve daha uzun uykuyla ilişkili bulunmuştur.", "etiket": "yeni", "kaynakIdleri": ["MINDELL2015"] },
+    { "id": "sakin_oyun", "ad": "Sakin oyun", "kategoriId": "dinlenme", "sembol": "tortoise.fill", "sembolYedek": "leaf.fill", "alanlar": ["zihin", "yaraticilik"], "yasMinAy": 12, "yasMaxAy": 144, "kazanimNotu": "Sessiz, yavaş tempolu oyun dinlenmeye ve tek bir işe odaklanmaya alan açar.", "etiket": null, "kaynakIdleri": [] },
+    { "id": "sarilma_sohbet", "ad": "Sarılma ve sohbet", "kategoriId": "dinlenme", "sembol": "heart.fill", "sembolYedek": "heart.fill", "alanlar": ["sosyal", "dil"], "yasMinAy": 0, "yasMaxAy": 216, "kazanimNotu": "Sıcak, yanıt veren etkileşim anları; çocukların duygularını düzenlemeyi aile içinde gözlem ve sohbet yoluyla öğrenmesine katkı sağlar.", "etiket": "yeni", "kaynakIdleri": ["MORRIS2007"] },
+    { "id": "muzik_dinleme", "ad": "Müzik / sesli hikâye dinleme", "kategoriId": "dinlenme", "sembol": "headphones", "sembolYedek": "music.note", "alanlar": ["yaraticilik", "dil"], "yasMinAy": 0, "yasMaxAy": 216, "kazanimNotu": "Görüntüsüz müzik ya da sesli hikâye, dinlenirken hayal gücüne alan bırakan sakin bir seçenektir; birlikte şarkı söylemek daha da etkileşimlidir.", "etiket": null, "kaynakIdleri": [] }
+  ],
+  "alanOneriCumleleri": {
+    "aciklama": "Haftalık özet ekranında, bir gelişim alanında son 7 günde hiç ya da çok az kayıt olduğunda bu cümlelerden biri (döngüsel) gösterilir. Suçlamayan, davet eden dil.",
+    "hareket": [
+      "Bu hafta hareket biraz dinlenmiş görünüyor. Akşam yemeğinden sonra 15 dakikalık bir aile yürüyüşüne ne dersiniz?",
+      "Evde müziği açıp birlikte dans etmek, hareketi güne eklemenin en kolay yollarından biri.",
+      "Hava güzelse kısa bir park molası, yeni haftaya enerjik bir başlangıç olabilir."
+    ],
+    "dil": [
+      "Bu hafta kitaplara biraz ara verilmiş olabilir. Yatmadan önce tek bir kısa kitap bile güzel bir başlangıç.",
+      "Bugün çocuğunuza \"Gününün en güzel anı neydi?\" diye sorup cevabını merakla dinleyebilirsiniz.",
+      "Arabada ya da yolda birlikte bir tekerleme veya şarkı söylemek dili keyifle destekler."
+    ],
+    "sosyal": [
+      "Bu hafta bir arkadaş buluşması ya da oyun grubu için güzel bir fırsat olabilir.",
+      "Birlikte oynanan kısa bir kutu oyunu, sıra bekleme ve paylaşmayı eğlenceli hâle getirir.",
+      "Büyükanne, büyükbaba ya da bir akrabayla kısa bir ziyaret haftaya sıcaklık katabilir."
+    ],
+    "yaraticilik": [
+      "Masaya birkaç kâğıt ve boya koymak, yaratıcılığa kendiliğinden davet çıkarır.",
+      "Eski kıyafetlerden bir kostüm kutusu hazırlayıp çocuğunuzun hikâyesini canlandırmasına eşlik edebilirsiniz.",
+      "Oyun hamuru, kutu ve bant gibi basit malzemelerle bu hafta birlikte bir şey inşa etmeye ne dersiniz?"
+    ],
+    "zihin": [
+      "Bu hafta bir yapboz ya da blok kulesi için birkaç dakika ayırmak keyifli bir meydan okuma olabilir.",
+      "Yılan-merdiven gibi sayılı bir tahta oyunu, saymayı oyunla buluşturur.",
+      "\"Kırmızı ışık-yeşil ışık\" gibi kurallı bir oyun hem güldürür hem dikkati çalıştırır."
+    ],
+    "gunluk": [
+      "Sofrayı birlikte kurmak, çocuğunuza küçük ama gurur verici bir görev olabilir.",
+      "Bu hafta oyuncak toplamayı bir şarkıyla yarışa dönüştürmeye ne dersiniz?",
+      "Mutfakta sebze yıkamak gibi basit bir görev, hem sorumluluk hem de yeni tatlarla tanışma fırsatıdır."
+    ]
+  },
+  "rozetler": {
+    "aciklama": "Rozetler yalnızca olumlu davranışı kutlar; eksik alanlar için rozet kaybı ya da olumsuz rozet yoktur. Eşikler editoryal önerilerdir, bilimsel eşik değildir.",
+    "liste": [
+      { "id": "kitap_kurdu_haftasi", "ad": "Kitap Kurdu Haftası", "sembol": "books.vertical.fill", "metin": "Bu hafta kitaplarla bolca vakit geçirdiniz. Okunan her sayfa ortak bir anı!", "kosul": { "tip": "kategoriGunSayisi", "kategoriId": "dil_kitap", "esik": 5, "donem": "hafta" } },
+      { "id": "park_kasifi", "ad": "Park Kaşifi", "sembol": "figure.play", "sembolYedek": "sun.max.fill", "metin": "Açık havada keşif dolu bir hafta! Parkta geçen her an hareket ve merak demek.", "kosul": { "tip": "etkinlikSayisi", "etkinlikIdleri": ["parkta_oyun", "doga_gezisi", "bahce_toprak", "tirmanma"], "esik": 3, "donem": "hafta" } },
+      { "id": "hareket_yildizi", "ad": "Hareket Yıldızı", "sembol": "figure.run", "metin": "Bu hafta hareket hedefine birçok gün ulaşıldı. Enerjiniz harika!", "kosul": { "tip": "sureHedefiGunSayisi", "kategoriId": "hareket_acik_hava", "esik": 4, "donem": "hafta" } },
+      { "id": "kucuk_sanatci", "ad": "Küçük Sanatçı", "sembol": "paintpalette.fill", "metin": "Renkler, şekiller, hayaller… Bu hafta yaratıcılık konuştu!", "kosul": { "tip": "kategoriGunSayisi", "kategoriId": "yaraticilik_sanat", "esik": 3, "donem": "hafta" } },
+      { "id": "yapboz_ustasi", "ad": "Yapboz Ustası", "sembol": "puzzlepiece.fill", "metin": "Parça parça, adım adım: bu hafta zihin oyunlarıyla dolu geçti.", "kosul": { "tip": "kategoriGunSayisi", "kategoriId": "zihin_problem", "esik": 3, "donem": "hafta" } },
+      { "id": "sofra_sohbeti", "ad": "Sofra Sohbeti", "sembol": "fork.knife", "metin": "Bu hafta en az 3 ekransız aile yemeği! Sofradaki sohbetler çok kıymetli.", "kosul": { "tip": "etkinlikSayisi", "etkinlikIdleri": ["aile_yemegi"], "esik": 3, "donem": "hafta" } },
+      { "id": "minik_yardimci", "ad": "Minik Yardımcı", "sembol": "hands.sparkles.fill", "sembolYedek": "star.fill", "metin": "Evde el uzatan bir yardımcı var! Günlük işlere katılım bağımsızlığı büyütür.", "kosul": { "tip": "kategoriGunSayisi", "kategoriId": "gunluk_beceri", "esik": 4, "donem": "hafta" } },
+      { "id": "oyun_arkadasi", "ad": "Oyun Arkadaşı", "sembol": "person.2.fill", "metin": "Arkadaşlar, kardeşler, aile… Bu hafta paylaşılan oyunlarla dolu.", "kosul": { "tip": "kategoriGunSayisi", "kategoriId": "aile_sosyal", "esik": 4, "donem": "hafta" } },
+      { "id": "tatli_ruyalar", "ad": "Tatlı Rüyalar", "sembol": "moon.stars.fill", "metin": "Bu hafta yatma rutini çoğu gece aynı sırayla uygulandı. Huzurlu geceler!", "kosul": { "tip": "etkinlikGunSayisi", "etkinlikIdleri": ["yatma_rutini"], "esik": 5, "donem": "hafta" } },
+      { "id": "renkli_hafta", "ad": "Gökkuşağı Haftası", "sembol": "rainbow", "sembolYedek": "sparkles", "metin": "Altı gelişim alanının hepsinden en az bir etkinlik! Dengeli ve renkli bir hafta.", "kosul": { "tip": "alanCesitliligi", "esik": 6, "donem": "hafta" } },
+      { "id": "muzik_kutusu", "ad": "Müzik Kutusu", "sembol": "music.note", "metin": "Şarkılar, ritimler, danslar… Bu hafta ev müzikle doldu.", "kosul": { "tip": "etkinlikSayisi", "etkinlikIdleri": ["sarki_tekerleme", "muzik_aleti", "dans"], "esik": 3, "donem": "hafta" } },
+      { "id": "hikaye_anlaticisi", "ad": "Hikâye Anlatıcısı", "sembol": "text.book.closed.fill", "metin": "Masallar ve sohbetlerle dolu bir hafta. Her hikâye yeni kelimeler demek.", "kosul": { "tip": "etkinlikSayisi", "etkinlikIdleri": ["masal_anlatma", "gunu_anlatma", "birlikte_okuma_sohbet"], "esik": 4, "donem": "hafta" } },
+      { "id": "yuzustu_sampiyonu", "ad": "Minik Kaşif", "sembol": "teddybear.fill", "sembolYedek": "star.fill", "metin": "Bu hafta bebeğiniz yüzüstü zamanla dünyayı yeni bir açıdan keşfetti.", "kosul": { "tip": "sureHedefiGunSayisi", "etkinlikIdleri": ["yuzustu_zaman"], "esik": 5, "donem": "hafta" }, "yasMaxAy": 12 },
+      { "id": "ilk_adim", "ad": "İlk Adım", "sembol": "flag.fill", "metin": "İlk ekransız etkinliğinizi kaydettiniz. Güzel bir başlangıç!", "kosul": { "tip": "toplamKayit", "esik": 1, "donem": "tumu" } },
+      { "id": "istikrar_serisi", "ad": "Ekransız Seri", "sembol": "flame.fill", "metin": "7 gün üst üste en az bir ekransız etkinlik! Küçük adımlar büyük alışkanlıklar yaratır.", "kosul": { "tip": "ardisikGun", "esik": 7, "donem": "tumu" } },
+      { "id": "aile_plani", "ad": "Aile Planı Hazır", "sembol": "checklist", "sembolYedek": "list.bullet", "metin": "Aile medya planınızı oluşturdunuz. Kurallar birlikte konuşulunca daha kolay uygulanır.", "kosul": { "tip": "medyaPlaniOlusturuldu", "esik": 1, "donem": "tumu" } }
+    ]
+  },
+  "medyaPlaniKurallari": {
+    "aciklama": "Aile Medya Planı ekranında seçilebilir hazır kurallar. AAP, planın her aile üyesi (ebeveynler dahil) için yapılmasını ve okul başlangıcı, tatiller gibi dönemlerde gözden geçirilmesini önerir.",
+    "gruplar": [
+      { "id": "ekransiz_alanlar", "ad": "Ekransız alanlar" },
+      { "id": "ekransiz_saatler", "ad": "Ekransız saatler" },
+      { "id": "sure_icerik", "ad": "Süre ve içerik" },
+      { "id": "aile_aliskanliklari", "ad": "Aile alışkanlıkları" }
+    ],
+    "kurallar": [
+      { "id": "MP-ALAN-YATAK", "grupId": "ekransiz_alanlar", "baslik": "Yatak odasında ekran yok", "sembol": "bed.double.fill", "yasMinAy": 0, "yasMaxAy": 216, "gerekce": "AAP yatak odalarının ekransız olmasını önerir. Uyku ortamında taşınabilir cihaz bulunması, kullanılmasa bile yetersiz ve düşük kaliteli uykuyla ilişkili bulunmuştur.", "etiket": "uzman", "kaynakIdleri": ["AAP2016_MYM", "AAP2016_OKUL", "CARTER2016"] },
+      { "id": "MP-ALAN-SOFRA", "grupId": "ekransiz_alanlar", "baslik": "Sofrada ekran yok", "sembol": "fork.knife", "yasMinAy": 0, "yasMaxAy": 216, "gerekce": "AAP yemek saatlerinin ekransız olmasını önerir. Düzenli ailece yemek, çocuk ve ergenlerde daha sağlıklı beslenme örüntüleriyle ilişkili bulunmuştur.", "etiket": "uzman", "kaynakIdleri": ["AAP2016_MYM", "HAMMONS2011"] },
+      { "id": "MP-ALAN-ARABA", "grupId": "ekransiz_alanlar", "baslik": "Kısa araba yolculuklarında ekran yok", "sembol": "car.fill", "yasMinAy": 24, "yasMaxAy": 216, "gerekce": "AAP, araç kullanımı gibi zamanları ailece belirlenen ekransız zamanlara örnek gösterir; yolculuk sohbet ve şarkı için bir fırsattır.", "etiket": "uzman", "kaynakIdleri": ["AAP2016_OKUL"] },
+      { "id": "MP-ALAN-OYUN", "grupId": "ekransiz_alanlar", "baslik": "Oyun köşesi ekransız", "sembol": "puzzlepiece.fill", "yasMinAy": 0, "yasMaxAy": 120, "gerekce": "AAP ebeveyn-çocuk oyun zamanlarının ekransız olmasını önerir. Arka planda açık TV, küçük çocuklarda ebeveyn-çocuk etkileşiminin hem miktarını hem kalitesini azaltmıştır.", "etiket": "uzman", "kaynakIdleri": ["AAP2016_MYM", "KIRKORIAN2009"] },
+      { "id": "MP-SAAT-YATMADAN", "grupId": "ekransiz_saatler", "baslik": "Yatmadan 1 saat önce ekranlar kapanır", "sembol": "moon.stars.fill", "yasMinAy": 0, "yasMaxAy": 216, "gerekce": "AAP ekranların yatmadan 1 saat önce kapatılmasını önerir. Okul çağı ve ergenlerle yapılan çalışmaların büyük çoğunluğunda ekran süresi daha kısa ve daha geç uykuyla ilişkili bulunmuştur.", "etiket": "uzman", "kaynakIdleri": ["AAP2016_MYM", "HALE2015"] },
+      { "id": "MP-SAAT-YEMEK", "grupId": "ekransiz_saatler", "baslik": "Yemek saatlerinde ekran yok (ebeveynler dahil)", "sembol": "clock.fill", "yasMinAy": 0, "yasMaxAy": 216, "gerekce": "Yemek sırasında cihaz kullanan annelerin çocuklarıyla daha az sözlü ve sözsüz etkileşim başlattığı gözlenmiştir; AAP yemekleri ekransız zaman olarak önerir.", "etiket": "uzman", "kaynakIdleri": ["AAP2016_MYM", "RADESKY2015"] },
+      { "id": "MP-SAAT-SARJ", "grupId": "ekransiz_saatler", "baslik": "Cihazlar geceleri oda dışında şarj edilir", "sembol": "battery.100.bolt", "sembolYedek": "bolt.fill", "yasMinAy": 72, "yasMaxAy": 216, "gerekce": "Uyku ortamında taşınabilir cihaza erişim, meta-analizde yetersiz uyku, düşük uyku kalitesi ve gündüz uykululukla ilişkili bulunmuştur.", "etiket": "guclu", "kaynakIdleri": ["CARTER2016"] },
+      { "id": "MP-SURE-2ALTI", "grupId": "sure_icerik", "baslik": "2 yaş altında görüntülü konuşma dışında ekran yok", "sembol": "video.fill", "yasMinAy": 0, "yasMaxAy": 23, "gerekce": "AAP 18 ay altında görüntülü konuşma dışında ekran önermez; 18-24 ayda ekran tanıştırılacaksa yüksek kaliteli içerik ve birlikte izleme önerir. DSÖ 2 yaş altında hareketsiz ekran süresini önermez.", "etiket": "uzman", "kaynakIdleri": ["AAP2016_MYM", "WHO2019"] },
+      { "id": "MP-SURE-2-5", "grupId": "sure_icerik", "baslik": "2-5 yaş: günde en fazla 1 saat, kaliteli içerik", "sembol": "timer", "yasMinAy": 24, "yasMaxAy": 71, "gerekce": "AAP 2-5 yaş için günde 1 saati aşmayan, yüksek kaliteli içerik ve birlikte izleme önerir; DSÖ 2-4 yaş için 1 saatten az olmasını, azının daha iyi olduğunu belirtir.", "etiket": "uzman", "kaynakIdleri": ["AAP2016_MYM", "WHO2019"] },
+      { "id": "MP-SURE-6USTU", "grupId": "sure_icerik", "baslik": "6 yaş ve üstü: tutarlı süre ve içerik kuralları", "sembol": "list.bullet.rectangle", "sembolYedek": "list.bullet", "yasMinAy": 72, "yasMaxAy": 216, "gerekce": "AAP okul çağı ve ergenlerde herkese uyan tek bir süre yerine; uykuya, harekete ve diğer sağlıklı etkinliklere yer bırakan tutarlı kurallar konmasını önerir.", "etiket": "uzman", "kaynakIdleri": ["AAP2016_OKUL"] },
+      { "id": "MP-ICERIK-BIRLIKTE", "grupId": "sure_icerik", "baslik": "Küçük çocuklarla birlikte izleriz", "sembol": "person.2.fill", "yasMinAy": 18, "yasMaxAy": 96, "gerekce": "AAP çocukların izlediklerini anlaması ve gerçek hayatla ilişkilendirmesi için birlikte izlemeyi önerir. Birlikte izleme, meta-analizde daha iyi dil becerileriyle ilişkili bulunmuştur.", "etiket": "uzman", "kaynakIdleri": ["AAP2016_MYM", "MADIGAN2020"] },
+      { "id": "MP-ICERIK-SAKIN", "grupId": "sure_icerik", "baslik": "Hızlı tempolu ve şiddet içeren içerik yok", "sembol": "hand.raised.slash.fill", "sembolYedek": "nosign", "yasMinAy": 18, "yasMaxAy": 96, "gerekce": "AAP küçük çocuklar için hızlı tempolu, dikkat dağıtıcı ve şiddet içeren içerikten kaçınılmasını önerir. Şiddet içerikli programları eğitici ve olumlu sosyal içerikle değiştiren ailelerin çocuklarında sosyal-duygusal davranış iyileşmiştir.", "etiket": "uzman", "kaynakIdleri": ["AAP2016_MYM", "CHRISTAKIS2013"] },
+      { "id": "MP-ICERIK-OTOMATIK", "grupId": "sure_icerik", "baslik": "Otomatik oynatma kapalı", "sembol": "play.slash.fill", "sembolYedek": "pause.circle.fill", "yasMinAy": 24, "yasMaxAy": 216, "gerekce": "AAP'nin Aile Medya Planı aracı, otomatik oynatma ve bildirimlerin kapatılmasını önerilen kurallar arasında sayar; bu, bölümün sonunda durmayı kolaylaştırır.", "etiket": "uzman", "kaynakIdleri": ["AAP_FMP"] },
+      { "id": "MP-ALIS-SAKINLESTIRME", "grupId": "aile_aliskanliklari", "baslik": "Ekranı sakinleştirme aracı olarak kullanmayız", "sembol": "heart.fill", "yasMinAy": 18, "yasMaxAy": 96, "gerekce": "AAP ekranın çocuğu sakinleştirmenin tek yolu olarak kullanılmamasını önerir. Sakinleştirmek için sık cihaz kullanımı, 3-5 yaşta sonraki aylarda daha yüksek duygusal tepkisellikle ilişkili bulunmuştur.", "etiket": "uzman", "kaynakIdleri": ["AAP2016_MYM", "RADESKY2023"] },
+      { "id": "MP-ALIS-ARKAPLAN", "grupId": "aile_aliskanliklari", "baslik": "İzlenmeyen TV kapalı", "sembol": "tv.fill", "yasMinAy": 0, "yasMaxAy": 216, "gerekce": "Evde sesi duyulan televizyon, yetişkinlerin çocuğa söylediği kelime sayısının, bebeğin seslendirmelerinin ve karşılıklı konuşmaların azalmasıyla ilişkili bulunmuştur.", "etiket": "yeni", "kaynakIdleri": ["CHRISTAKIS2009", "KIRKORIAN2009"] },
+      { "id": "MP-ALIS-EBEVEYN", "grupId": "aile_aliskanliklari", "baslik": "Ebeveynler de plana uyar", "sembol": "person.crop.circle.badge.checkmark", "sembolYedek": "person.fill", "yasMinAy": 0, "yasMaxAy": 216, "gerekce": "AAP planın ebeveynler dahil her aile üyesi için yapılmasını önerir. Ebeveynin teknolojiyle bölünen etkileşimleri ('teknoferans'), çocuklarda daha fazla davranış sorunu bildirimiyle ilişkili bulunmuştur.", "etiket": "uzman", "kaynakIdleri": ["AAP_FMP", "MCDANIEL2018"] },
+      { "id": "MP-ALIS-BAKICI", "grupId": "aile_aliskanliklari", "baslik": "Kuralları bakım verenlerle paylaşırız", "sembol": "person.3.fill", "yasMinAy": 0, "yasMaxAy": 216, "gerekce": "AAP, aile medya kurallarının büyükanne-büyükbaba ve bakıcılarla paylaşılmasını önerir; tutarlılık kuralları uygulamayı kolaylaştırır.", "etiket": "uzman", "kaynakIdleri": ["AAP_FMP"] },
+      { "id": "MP-ALIS-KISISEL", "grupId": "aile_aliskanliklari", "baslik": "Kişisel bilgi paylaşımı konusunda konuşuruz", "sembol": "lock.fill", "yasMinAy": 96, "yasMaxAy": 216, "gerekce": "AAP okul çağı ve ergenlerde içerik erişimi ve kişisel bilgilerin paylaşımı için sınırlar konmasını ve açık aile iletişimini önerir.", "etiket": "uzman", "kaynakIdleri": ["AAP2016_OKUL"] },
+      { "id": "MP-ALIS-GOZDEN", "grupId": "aile_aliskanliklari", "baslik": "Planı dönem başlarında gözden geçiririz", "sembol": "calendar", "yasMinAy": 0, "yasMaxAy": 216, "gerekce": "AAP, planın okul başlangıcı, yaz ve bayram tatilleri gibi dönemlerde birlikte yeniden değerlendirilmesini önerir.", "etiket": "uzman", "kaynakIdleri": ["AAP_FMP"] }
+    ]
+  },
+  "tanitim": {
+    "aciklama": "İlk açılışta gösterilen 3 adımlı tanıtım. Son adımda 'Anladım' onayı önerilir.",
+    "adimlar": [
+      {
+        "sira": 1,
+        "sembol": "chart.bar.xaxis",
+        "sembolYedek": "chart.bar.fill",
+        "baslik": "Ekran ve ekransız zaman, tek yerde",
+        "metin": "Çocuğunuzun ekran süresini ve parkta oyundan kitap okumaya kadar ekransız etkinliklerini kaydedin. Haftalık özetler hangi gelişim alanlarının desteklendiğini gösterir, bilimsel kaynaklı ipuçları da yeni fikirler sunar.",
+        "dugme": "Devam"
+      },
+      {
+        "sira": 2,
+        "sembol": "lock.shield.fill",
+        "sembolYedek": "lock.fill",
+        "baslik": "Verileriniz telefonunuzda kalır",
+        "metin": "Girdiğiniz tüm bilgiler yalnızca bu cihazda saklanır. Hesap açmanız gerekmez; verileriniz herhangi bir sunucuya gönderilmez ve üçüncü kişilerle paylaşılmaz.",
+        "dugme": "Devam"
+      },
+      {
+        "sira": 3,
+        "sembol": "info.circle.fill",
+        "sembolYedek": "info.circle",
+        "baslik": "Bilgilendirme amaçlıdır",
+        "metin": "Uygulamadaki bilgiler, AAP ve DSÖ gibi kurumların önerilerine ve hakemli araştırmalara dayanır; ancak genel bilgilendirme amaçlıdır ve tıbbi tavsiye yerine geçmez. Çocuğunuzun gelişimiyle ilgili sorularınız için çocuk doktorunuza danışın.",
+        "dugme": "Anladım, başlayalım"
+      }
+    ]
+  },
+  "kaynaklar": [
+    { "id": "AAP2016_MYM", "kunye": "AAP Council on Communications and Media. Media and Young Minds. Pediatrics. 2016;138(5):e20162591.", "kisa": "AAP, 2016 · Pediatrics", "doi": "10.1542/peds.2016-2591", "pmid": "27940793", "tur": "kurum_bildirgesi" },
+    { "id": "AAP2016_OKUL", "kunye": "AAP Council on Communications and Media. Media Use in School-Aged Children and Adolescents. Pediatrics. 2016;138(5):e20162592.", "kisa": "AAP, 2016 · Pediatrics", "doi": "10.1542/peds.2016-2592", "pmid": "27940794", "tur": "kurum_bildirgesi" },
+    { "id": "REID2016", "kunye": "Reid Chassiakos YL, Radesky J, Christakis D, Moreno MA, Cross C; Council on Communications and Media. Children and Adolescents and Digital Media. Pediatrics. 2016;138(5):e20162593.", "kisa": "Reid Chassiakos ve ark., 2016 · Pediatrics (AAP teknik rapor)", "doi": "10.1542/peds.2016-2593", "pmid": "27940795", "tur": "kurum_raporu" },
+    { "id": "AAP_FMP", "kunye": "American Academy of Pediatrics. Family Media Plan (çevrim içi araç). HealthyChildren.org/MediaUsePlan.", "kisa": "AAP Aile Medya Planı · HealthyChildren.org", "doi": null, "pmid": null, "url": "https://www.healthychildren.org/English/family-life/media/Pages/How-to-Make-a-Family-Media-Use-Plan.aspx", "tur": "kurum_araci" },
+    { "id": "WHO2019", "kunye": "World Health Organization. Guidelines on physical activity, sedentary behaviour and sleep for children under 5 years of age. Geneva: WHO; 2019. ISBN 978-92-4-155053-6.", "kisa": "DSÖ, 2019 · 5 Yaş Altı Kılavuzu", "doi": null, "pmid": null, "url": "https://www.who.int/publications/i/item/9789241550536", "tur": "kurum_kilavuzu" },
+    { "id": "BULL2020", "kunye": "Bull FC, Al-Ansari SS, Biddle S, ve ark. World Health Organization 2020 guidelines on physical activity and sedentary behaviour. Br J Sports Med. 2020;54(24):1451-1462.", "kisa": "DSÖ 2020 kılavuzu (Bull ve ark.) · Br J Sports Med", "doi": "10.1136/bjsports-2020-102955", "pmid": "33239350", "tur": "kurum_kilavuzu" },
+    { "id": "PARUTHI2016", "kunye": "Paruthi S, Brooks LJ, D'Ambrosio C, ve ark. Recommended Amount of Sleep for Pediatric Populations: A Consensus Statement of the American Academy of Sleep Medicine. J Clin Sleep Med. 2016;12(6):785-786.", "kisa": "Paruthi ve ark., 2016 · J Clin Sleep Med", "doi": "10.5664/jcsm.5866", "pmid": "27250809", "tur": "uzlasi_bildirgesi" },
+    { "id": "YOGMAN2018", "kunye": "Yogman M, Garner A, Hutchinson J, Hirsh-Pasek K, Golinkoff RM; Committee on Psychosocial Aspects of Child and Family Health; Council on Communications and Media. The Power of Play: A Pediatric Role in Enhancing Development in Young Children. Pediatrics. 2018;142(3):e20182058.", "kisa": "Yogman ve ark., 2018 · Pediatrics (AAP)", "doi": "10.1542/peds.2018-2058", "pmid": "30126932", "tur": "kurum_raporu" },
+    { "id": "GINSBURG2007", "kunye": "Ginsburg KR; Committee on Communications; Committee on Psychosocial Aspects of Child and Family Health. The importance of play in promoting healthy child development and maintaining strong parent-child bonds. Pediatrics. 2007;119(1):182-191.", "kisa": "Ginsburg, 2007 · Pediatrics (AAP)", "doi": "10.1542/peds.2006-2697", "pmid": "17200287", "tur": "kurum_raporu" },
+    { "id": "HIGH2014", "kunye": "High PC, Klass P; Council on Early Childhood. Literacy promotion: an essential component of primary care pediatric practice. Pediatrics. 2014;134(2):404-409.", "kisa": "High ve Klass, 2014 · Pediatrics (AAP)", "doi": "10.1542/peds.2014-1384", "pmid": "24962987", "tur": "kurum_bildirgesi" },
+    { "id": "TREMBLAY2015", "kunye": "Tremblay MS, Gray C, Babcock S, ve ark. Position Statement on Active Outdoor Play. Int J Environ Res Public Health. 2015;12(6):6475-6505.", "kisa": "Tremblay ve ark., 2015 · IJERPH", "doi": "10.3390/ijerph120606475", "pmid": "26062040", "tur": "uzlasi_bildirgesi" },
+    { "id": "OWENS2014", "kunye": "Owens J; Adolescent Sleep Working Group; Committee on Adolescence. Insufficient sleep in adolescents and young adults: an update on causes and consequences. Pediatrics. 2014;134(3):e921-e932.", "kisa": "Owens, 2014 · Pediatrics (AAP)", "doi": "10.1542/peds.2014-1696", "pmid": "25157012", "tur": "kurum_raporu" },
+    { "id": "SEGE2018", "kunye": "Sege RD, Siegel BS; Council on Child Abuse and Neglect; Committee on Psychosocial Aspects of Child and Family Health. Effective Discipline to Raise Healthy Children. Pediatrics. 2018;142(6):e20183112.", "kisa": "Sege ve Siegel, 2018 · Pediatrics (AAP)", "doi": "10.1542/peds.2018-3112", "pmid": "30397164", "tur": "kurum_bildirgesi" },
+    { "id": "DENNY2019", "kunye": "Denny SA, Quan L, Gilchrist J, ve ark.; Council on Injury, Violence, and Poison Prevention. Prevention of Drowning. Pediatrics. 2019;143(5):e20190850.", "kisa": "Denny ve ark., 2019 · Pediatrics (AAP)", "doi": "10.1542/peds.2019-0850", "pmid": "30877146", "tur": "kurum_bildirgesi" },
+    { "id": "SG2023", "kunye": "Office of the U.S. Surgeon General. Social Media and Youth Mental Health: The U.S. Surgeon General's Advisory. Washington, DC: U.S. Department of Health and Human Services; 2023.", "kisa": "ABD Genel Cerrahı Tavsiyesi, 2023", "doi": null, "pmid": null, "url": "https://www.hhs.gov/sites/default/files/sg-youth-mental-health-social-media-advisory.pdf", "tur": "kurum_raporu" },
+    { "id": "MOL2008", "kunye": "Mol SE, Bus AG, de Jong MT, Smeets DJH. Added value of dialogic parent-child book readings: A meta-analysis. Early Educ Dev. 2008;19(1):7-26.", "kisa": "Mol ve ark., 2008 · Early Education and Development", "doi": "10.1080/10409280701838603", "pmid": null, "tur": "meta_analiz" },
+    { "id": "MADIGAN2019", "kunye": "Madigan S, Browne D, Racine N, Mori C, Tough S. Association Between Screen Time and Children's Performance on a Developmental Screening Test. JAMA Pediatr. 2019;173(3):244-250.", "kisa": "Madigan ve ark., 2019 · JAMA Pediatrics", "doi": "10.1001/jamapediatrics.2018.5056", "pmid": "30688984", "tur": "kohort" },
+    { "id": "MADIGAN2020", "kunye": "Madigan S, McArthur BA, Anhorn C, Eirich R, Christakis DA. Associations Between Screen Use and Child Language Skills: A Systematic Review and Meta-analysis. JAMA Pediatr. 2020;174(7):665-675.", "kisa": "Madigan ve ark., 2020 · JAMA Pediatrics", "doi": "10.1001/jamapediatrics.2020.0327", "pmid": "32202633", "tur": "meta_analiz" },
+    { "id": "HUTTON2020", "kunye": "Hutton JS, Dudley J, Horowitz-Kraus T, DeWitt T, Holland SK. Associations Between Screen-Based Media Use and Brain White Matter Integrity in Preschool-Aged Children. JAMA Pediatr. 2020;174(1):e193869.", "kisa": "Hutton ve ark., 2020 · JAMA Pediatrics", "doi": "10.1001/jamapediatrics.2019.3869", "pmid": "31682712", "tur": "kesitsel" },
+    { "id": "HALE2015", "kunye": "Hale L, Guan S. Screen time and sleep among school-aged children and adolescents: a systematic literature review. Sleep Med Rev. 2015;21:50-58.", "kisa": "Hale ve Guan, 2015 · Sleep Medicine Reviews", "doi": "10.1016/j.smrv.2014.07.007", "pmid": "25193149", "tur": "sistematik_derleme" },
+    { "id": "CARTER2016", "kunye": "Carter B, Rees P, Hale L, Bhattacharjee D, Paradkar MS. Association Between Portable Screen-Based Media Device Access or Use and Sleep Outcomes: A Systematic Review and Meta-analysis. JAMA Pediatr. 2016;170(12):1202-1208.", "kisa": "Carter ve ark., 2016 · JAMA Pediatrics", "doi": "10.1001/jamapediatrics.2016.2341", "pmid": "27802500", "tur": "meta_analiz" },
+    { "id": "MINDELL2015", "kunye": "Mindell JA, Li AM, Sadeh A, Kwon R, Goh DYT. Bedtime routines for young children: a dose-dependent association with sleep outcomes. Sleep. 2015;38(5):717-722.", "kisa": "Mindell ve ark., 2015 · Sleep", "doi": "10.5665/sleep.4662", "pmid": "25325483", "tur": "kesitsel" },
+    { "id": "HAMMONS2011", "kunye": "Hammons AJ, Fiese BH. Is frequency of shared family meals related to the nutritional health of children and adolescents? Pediatrics. 2011;127(6):e1565-e1574.", "kisa": "Hammons ve Fiese, 2011 · Pediatrics", "doi": "10.1542/peds.2010-1440", "pmid": "21536618", "tur": "meta_analiz" },
+    { "id": "CHRISTAKIS2009", "kunye": "Christakis DA, Gilkerson J, Richards JA, ve ark. Audible television and decreased adult words, infant vocalizations, and conversational turns: a population-based study. Arch Pediatr Adolesc Med. 2009;163(6):554-558.", "kisa": "Christakis ve ark., 2009 · Arch Pediatr Adolesc Med", "doi": "10.1001/archpediatrics.2009.61", "pmid": "19487612", "tur": "kesitsel" },
+    { "id": "CHRISTAKIS2013", "kunye": "Christakis DA, Garrison MM, Herrenkohl T, ve ark. Modifying media content for preschool children: a randomized controlled trial. Pediatrics. 2013;131(3):431-438.", "kisa": "Christakis ve ark., 2013 · Pediatrics", "doi": "10.1542/peds.2012-1493", "pmid": "23420911", "tur": "rkc" },
+    { "id": "ROMEO2018", "kunye": "Romeo RR, Leonard JA, Robinson ST, ve ark. Beyond the 30-Million-Word Gap: Children's Conversational Exposure Is Associated With Language-Related Brain Function. Psychol Sci. 2018;29(5):700-710.", "kisa": "Romeo ve ark., 2018 · Psychological Science", "doi": "10.1177/0956797617742725", "pmid": "29442613", "tur": "kesitsel" },
+    { "id": "KIRKORIAN2009", "kunye": "Kirkorian HL, Pempek TA, Murphy LA, Schmidt ME, Anderson DR. The impact of background television on parent-child interaction. Child Dev. 2009;80(5):1350-1359.", "kisa": "Kirkorian ve ark., 2009 · Child Development", "doi": "10.1111/j.1467-8624.2009.01337.x", "pmid": "19765004", "tur": "deneysel" },
+    { "id": "RADESKY2015", "kunye": "Radesky J, Miller AL, Rosenblum KL, Appugliese D, Kaciroti N, Lumeng JC. Maternal mobile device use during a structured parent-child interaction task. Acad Pediatr. 2015;15(2):238-244.", "kisa": "Radesky ve ark., 2015 · Academic Pediatrics", "doi": "10.1016/j.acap.2014.10.001", "pmid": "25454369", "tur": "kesitsel" },
+    { "id": "RADESKY2023", "kunye": "Radesky JS, Kaciroti N, Weeks HM, Schaller A, Miller AL. Longitudinal Associations Between Use of Mobile Devices for Calming and Emotional Reactivity and Executive Functioning in Children Aged 3 to 5 Years. JAMA Pediatr. 2023;177(1):62-70.", "kisa": "Radesky ve ark., 2023 · JAMA Pediatrics", "doi": "10.1001/jamapediatrics.2022.4793", "pmid": "36508199", "tur": "kohort" },
+    { "id": "MCDANIEL2018", "kunye": "McDaniel BT, Radesky JS. Technoference: Parent Distraction With Technology and Associations With Child Behavior Problems. Child Dev. 2018;89(1):100-109.", "kisa": "McDaniel ve Radesky, 2018 · Child Development", "doi": "10.1111/cdev.12822", "pmid": "28493400", "tur": "kesitsel" },
+    { "id": "GERSHOFF2016", "kunye": "Gershoff ET, Grogan-Kaylor A. Spanking and child outcomes: Old controversies and new meta-analyses. J Fam Psychol. 2016;30(4):453-469.", "kisa": "Gershoff ve Grogan-Kaylor, 2016 · J Fam Psychol", "doi": "10.1037/fam0000191", "pmid": "27055181", "tur": "meta_analiz" },
+    { "id": "DIAMOND2011", "kunye": "Diamond A, Lee K. Interventions shown to aid executive function development in children 4 to 12 years old. Science. 2011;333(6045):959-964.", "kisa": "Diamond ve Lee, 2011 · Science", "doi": "10.1126/science.1204529", "pmid": "21852486", "tur": "derleme" },
+    { "id": "KRAMER2005", "kunye": "Kramer L, Kowal AK. Sibling relationship quality from birth to adolescence: the enduring contributions of friends. J Fam Psychol. 2005;19(4):503-511.", "kisa": "Kramer ve Kowal, 2005 · J Fam Psychol", "doi": "10.1037/0893-3200.19.4.503", "pmid": "16402865", "tur": "kohort" },
+    { "id": "HAVIGHURST2010", "kunye": "Havighurst SS, Wilson KR, Harley AE, Prior MR, Kehoe C. Tuning in to Kids: improving emotion socialization practices in parents of preschool children--findings from a community trial. J Child Psychol Psychiatry. 2010;51(12):1342-1350.", "kisa": "Havighurst ve ark., 2010 · J Child Psychol Psychiatry", "doi": "10.1111/j.1469-7610.2010.02303.x", "pmid": "20735794", "tur": "rkc" },
+    { "id": "MORRIS2007", "kunye": "Morris AS, Silk JS, Steinberg L, Myers SS, Robinson LR. The Role of the Family Context in the Development of Emotion Regulation. Soc Dev. 2007;16(2):361-388.", "kisa": "Morris ve ark., 2007 · Social Development", "doi": "10.1111/j.1467-9507.2007.00389.x", "pmid": "19756175", "tur": "derleme" },
+    { "id": "HEWITT2020", "kunye": "Hewitt L, Kerr E, Stanley RM, Okely AD. Tummy Time and Infant Health Outcomes: A Systematic Review. Pediatrics. 2020;145(6):e20192168.", "kisa": "Hewitt ve ark., 2020 · Pediatrics", "doi": "10.1542/peds.2019-2168", "pmid": "32371428", "tur": "sistematik_derleme" },
+    { "id": "WARDLE2003", "kunye": "Wardle J, Herrera ML, Cooke L, Gibson EL. Modifying children's food preferences: the effects of exposure and reward on acceptance of an unfamiliar vegetable. Eur J Clin Nutr. 2003;57(2):341-348.", "kisa": "Wardle ve ark., 2003 · Eur J Clin Nutr", "doi": "10.1038/sj.ejcn.1601541", "pmid": "12571670", "tur": "rkc" },
+    { "id": "BOYLAND2016", "kunye": "Boyland EJ, Nolan S, Kelly B, ve ark. Advertising as a cue to consume: a systematic review and meta-analysis of the effects of acute exposure to unhealthy food and nonalcoholic beverage advertising on intake in children and adults. Am J Clin Nutr. 2016;103(2):519-533.", "kisa": "Boyland ve ark., 2016 · Am J Clin Nutr", "doi": "10.3945/ajcn.115.120022", "pmid": "26791177", "tur": "meta_analiz" },
+    { "id": "ROBINSON1999", "kunye": "Robinson TN. Reducing children's television viewing to prevent obesity: a randomized controlled trial. JAMA. 1999;282(16):1561-1567.", "kisa": "Robinson, 1999 · JAMA", "doi": "10.1001/jama.282.16.1561", "pmid": "10546696", "tur": "rkc" },
+    { "id": "RIEHM2019", "kunye": "Riehm KE, Feder KA, Tormohlen KN, ve ark. Associations Between Time Spent Using Social Media and Internalizing and Externalizing Problems Among US Youth. JAMA Psychiatry. 2019;76(12):1266-1273.", "kisa": "Riehm ve ark., 2019 · JAMA Psychiatry", "doi": "10.1001/jamapsychiatry.2019.2325", "pmid": "31509167", "tur": "kohort" },
+    { "id": "GERRY2012", "kunye": "Gerry D, Unrau A, Trainor LJ. Active music classes in infancy enhance musical, communicative and social development. Dev Sci. 2012;15(3):398-407.", "kisa": "Gerry ve ark., 2012 · Developmental Science", "doi": "10.1111/j.1467-7687.2012.01142.x", "pmid": "22490179", "tur": "rkc" },
+    { "id": "LILLARD2013", "kunye": "Lillard AS, Lerner MD, Hopkins EJ, Dore RA, Smith ED, Palmquist CM. The impact of pretend play on children's development: a review of the evidence. Psychol Bull. 2013;139(1):1-34.", "kisa": "Lillard ve ark., 2013 · Psychological Bulletin", "doi": "10.1037/a0029321", "pmid": "22905949", "tur": "derleme" },
+    { "id": "LEVINE2012", "kunye": "Levine SC, Ratliff KR, Huttenlocher J, Cannon J. Early puzzle play: a predictor of preschoolers' spatial transformation skill. Dev Psychol. 2012;48(2):530-542.", "kisa": "Levine ve ark., 2012 · Developmental Psychology", "doi": "10.1037/a0025913", "pmid": "22040312", "tur": "kohort" },
+    { "id": "VERDINE2014", "kunye": "Verdine BN, Golinkoff RM, Hirsh-Pasek K, Newcombe NS, Filipowicz AT, Chang A. Deconstructing building blocks: preschoolers' spatial assembly performance relates to early mathematical skills. Child Dev. 2014;85(3):1062-1076.", "kisa": "Verdine ve ark., 2014 · Child Development", "doi": "10.1111/cdev.12165", "pmid": "24112041", "tur": "kesitsel" },
+    { "id": "SIEGLER2008", "kunye": "Siegler RS, Ramani GB. Playing linear numerical board games promotes low-income children's numerical development. Dev Sci. 2008;11(5):655-661.", "kisa": "Siegler ve Ramani, 2008 · Developmental Science", "doi": "10.1111/j.1467-7687.2008.00714.x", "pmid": "18801120", "tur": "deneysel" },
+    { "id": "RAMANI2008", "kunye": "Ramani GB, Siegler RS. Promoting broad and stable improvements in low-income children's numerical knowledge through playing number board games. Child Dev. 2008;79(2):375-394.", "kisa": "Ramani ve Siegler, 2008 · Child Development", "doi": "10.1111/j.1467-8624.2007.01131.x", "pmid": "18366429", "tur": "deneysel" },
+    { "id": "DUNCAN2007", "kunye": "Duncan GJ, Dowsett CJ, Claessens A, ve ark. School readiness and later achievement. Dev Psychol. 2007;43(6):1428-1446.", "kisa": "Duncan ve ark., 2007 · Developmental Psychology", "doi": "10.1037/0012-1649.43.6.1428", "pmid": "18020822", "tur": "meta_analiz" },
+    { "id": "STROUSE2013", "kunye": "Strouse GA, O'Doherty K, Troseth GL. Effective coviewing: Preschoolers' learning from video after a dialogic questioning intervention. Dev Psychol. 2013;49(12):2368-2382.", "kisa": "Strouse ve ark., 2013 · Developmental Psychology", "doi": "10.1037/a0032463", "pmid": "23544859", "tur": "rkc" },
+    { "id": "GUNDERSON2013", "kunye": "Gunderson EA, Gripshover SJ, Romero C, Dweck CS, Goldin-Meadow S, Levine SC. Parent praise to 1- to 3-year-olds predicts children's motivational frameworks 5 years later. Child Dev. 2013;84(5):1526-1541.", "kisa": "Gunderson ve ark., 2013 · Child Development", "doi": "10.1111/cdev.12064", "pmid": "23397904", "tur": "kohort" },
+    { "id": "DONNELLY2016", "kunye": "Donnelly JE, Hillman CH, Castelli D, ve ark. Physical Activity, Fitness, Cognitive Function, and Academic Achievement in Children: A Systematic Review. Med Sci Sports Exerc. 2016;48(6):1197-1222.", "kisa": "Donnelly ve ark., 2016 · Med Sci Sports Exerc", "doi": "10.1249/MSS.0000000000000901", "pmid": "27182986", "tur": "sistematik_derleme" },
+    { "id": "HE2015", "kunye": "He M, Xiang F, Zeng Y, ve ark. Effect of Time Spent Outdoors at School on the Development of Myopia Among Children in China: A Randomized Clinical Trial. JAMA. 2015;314(11):1142-1148.", "kisa": "He ve ark., 2015 · JAMA", "doi": "10.1001/jama.2015.10803", "pmid": "26372583", "tur": "rkc" },
+    { "id": "POTEGAL2003", "kunye": "Potegal M, Davidson RJ. Temper tantrums in young children: 1. Behavioral composition. J Dev Behav Pediatr. 2003;24(3):140-147.", "kisa": "Potegal ve Davidson, 2003 · J Dev Behav Pediatr", "doi": null, "pmid": "12806225", "tur": "kesitsel" }
+  ]
+}

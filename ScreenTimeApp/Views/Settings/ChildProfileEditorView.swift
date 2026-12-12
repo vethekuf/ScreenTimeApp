@@ -8,7 +8,7 @@ struct ChildProfileEditorView: View {
 
     @State private var name = ""
     @State private var birthDate = Calendar.current.date(byAdding: .year, value: -3, to: Date()) ?? Date()
-    @State private var gender = "Kız"
+    @State private var gender = "Diğer"
     @State private var dailyLimitMinutes = 30
     @State private var bedtime = Calendar.current.date(bySettingHour: 20, minute: 30, second: 0, of: Date()) ?? Date()
     @State private var wakeTime = Calendar.current.date(bySettingHour: 7, minute: 0, second: 0, of: Date()) ?? Date()

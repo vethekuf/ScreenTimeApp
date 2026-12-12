@@ -14,8 +14,8 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     SWIFT_STRICT_CONCURRENCY: minimal
-    MARKETING_VERSION: "1.1"
-    CURRENT_PROJECT_VERSION: "2"
+    MARKETING_VERSION: "1.2"
+    CURRENT_PROJECT_VERSION: "3"
 
 targets:
   ScreenTimeApp:
@@ -36,6 +36,30 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         # Ücretsiz Apple ID yolu için imza bulutta yapılmaz.
         # SideStore / Sideloadly telefonda imzalar.
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
+        CODE_SIGN_IDENTITY: ""
+    scheme:
+      testTargets:
+        - ScreenTimeAppTests
+      gatherCoverageData: false
+
+  # Birim testleri (yalnızca bulutta simülatörde koşar; IPA'ya girmez)
+  ScreenTimeAppTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: ScreenTimeAppTests
+    dependencies:
+      - target: ScreenTimeApp
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.screentime.analiz.tests
+        PRODUCT_NAME: ScreenTimeAppTests
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "1"
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/ScreenTimeApp.app/ScreenTimeApp"
+        BUNDLE_LOADER: "$(TEST_HOST)"
         CODE_SIGNING_ALLOWED: NO
         CODE_SIGNING_REQUIRED: NO
         CODE_SIGN_IDENTITY: ""

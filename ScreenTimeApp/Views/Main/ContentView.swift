@@ -8,87 +8,98 @@ struct ContentView: View {
     @EnvironmentObject var appSettings: AppSettingsManager
     @ObservedObject private var router = AppRouter.shared
     @ObservedObject private var notificationManager = NotificationManager.shared
+    @ObservedObject private var launchSheets = LaunchSheetCoordinator.shared
     @Query(sort: \ChildProfile.createdAt) private var children: [ChildProfile]
 
-    @State private var launchTip: LaunchTip?
-    @State private var didShowLaunchTip = false
-    @State private var backgroundedAt: Date?
     @State private var showStoreError = ScreenTimeApp.storeLoadError != nil
-
-    /// Uygulama bu kadar süre arka planda kaldıktan sonra dönüldüğünde yeni ipucu gösterilir.
-    private let tipReturnThreshold: TimeInterval = 30 * 60
-    private let lastActiveKey = "launchTip.lastActiveAt"
+    @State private var toast: UndoToastData?
+    @State private var lastMarkedChildIds: [UUID] = []
 
     /// Çocuk adı veya yatış saati değişince bildirimler yeniden kurulur.
     private var childrenSignature: String {
         children.map { "\($0.id.uuidString)|\($0.name)|\($0.bedtimeMinuteOfDay)" }.joined(separator: ",")
     }
 
+    private var selectedChildAgeMonths: Int? {
+        if let id = router.selectedChildId, let child = children.first(where: { $0.id == id }) {
+            return child.ageInMonths
+        }
+        return children.first?.ageInMonths
+    }
+
     var body: some View {
         TabView(selection: $router.selectedTab) {
             DashboardView()
-                .tabItem { Label("Ana Sayfa", systemImage: "house.fill") }
+                .tabItem { Label("Bugün", systemImage: "sun.max.fill") }
                 .tag(AppRouter.Tab.home)
 
             NavigationStack {
-                ModularDataEntryView()
+                RecordEntryView()
             }
-            .tabItem { Label("İzleme Ekle", systemImage: "plus.circle.fill") }
+            .tabItem { Label("Kayıt Ekle", systemImage: "plus.circle.fill") }
             .tag(AppRouter.Tab.addSession)
 
             ReportsView()
                 .tabItem { Label("Raporlar", systemImage: "chart.bar.fill") }
                 .tag(AppRouter.Tab.reports)
 
+            FamilyTabView()
+                .tabItem { Label("Aile", systemImage: "figure.2.and.child.holdinghands") }
+                .tag(AppRouter.Tab.family)
+
             ChildrenSettingsView()
                 .tabItem { Label("Ayarlar", systemImage: "gearshape.fill") }
                 .tag(AppRouter.Tab.settings)
         }
         .tint(.blue)
-        .sheet(item: $launchTip) { tip in
-            let service = LaunchTipService.shared
-            LaunchTipView(
-                tip: tip,
-                progressText: "Bilgi \(min(service.shownCount + 1, service.allTips.count)) / \(service.allTips.count)"
-            )
-            .onAppear { service.markShown(tip) }
+        .overlay(alignment: .bottom) {
+            UndoToast(data: $toast) { undoLastMark() }
+                .padding(.bottom, 56)
+        }
+        .sheet(item: $launchSheets.current, onDismiss: { launchSheets.sheetDismissed() }) { item in
+            launchSheet(item)
+        }
+        .fullScreenCover(isPresented: $launchSheets.showOnboarding) {
+            OnboardingView {
+                launchSheets.onboardingFinished()
+                Task { await rescheduleNotifications() }
+            }
+            .environmentObject(appSettings)
         }
         .environmentObject(router)
         .task {
             QuickTemplateModel.seedDefaultsIfNeeded(in: modelContext)
-            await notificationManager.requestAuthorizationIfNeeded()
+            // Bildirim izni burada SORULMAZ: tanıtımın 3. sayfasında veya Ayarlar'da istenir.
             await rescheduleNotifications()
-            if !didShowLaunchTip {
-                didShowLaunchTip = true
-                // Soğuk açılışta da 30 dakika kuralı geçerli
-                let lastActive = UserDefaults.standard.object(forKey: lastActiveKey) as? Date
-                if lastActive == nil || Date().timeIntervalSince(lastActive!) >= tipReturnThreshold {
-                    try? await Task.sleep(nanoseconds: 700_000_000)
-                    showNextTipIfPossible()
-                }
-            }
+            try? await Task.sleep(nanoseconds: 700_000_000)
+            launchSheets.evaluateOnLaunch(hasChildren: !children.isEmpty,
+                                          ageMonths: selectedChildAgeMonths,
+                                          isAnotherScreenPresented: isAnotherScreenPresented)
         }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .background:
-                backgroundedAt = Date()
-                UserDefaults.standard.set(Date(), forKey: lastActiveKey)
+                launchSheets.noteBackground()
             case .active:
-                if let since = backgroundedAt,
-                   Date().timeIntervalSince(since) >= tipReturnThreshold {
-                    showNextTipIfPossible()
+                launchSheets.evaluateOnReturn(ageMonths: selectedChildAgeMonths,
+                                              isAnotherScreenPresented: isAnotherScreenPresented)
+                Task {
+                    await notificationManager.refreshAuthorizationStatus()
+                    await notificationManager.dataDidChange(in: modelContext)
                 }
-                backgroundedAt = nil
-                Task { await notificationManager.refreshAuthorizationStatus() }
             default:
                 break
             }
         }
         .onChange(of: router.tipRequestCount) { _, _ in
-            showNextTipIfPossible()
+            launchSheets.showTipNow(ageMonths: selectedChildAgeMonths,
+                                    isAnotherScreenPresented: isAnotherScreenPresented)
         }
         .onChange(of: childrenSignature) { _, _ in
             Task { await rescheduleNotifications() }
+        }
+        .onChange(of: router.screenFreeMarkRequest) { _, request in
+            if let request { handleMarkRequest(request) }
         }
         .alert("Kayıtlı veriler açılamadı", isPresented: $showStoreError) {
             Button("Tamam", role: .cancel) {}
@@ -97,16 +108,67 @@ struct ContentView: View {
         }
     }
 
+    @ViewBuilder
+    private func launchSheet(_ item: LaunchSheetCoordinator.Item) -> some View {
+        switch item {
+        case .whatsNew:
+            WhatsNewView(isSheet: true)
+        case .tip(let tip, let progressText):
+            LaunchTipView(tip: tip, progressText: progressText)
+        }
+    }
+
     private func rescheduleNotifications() async {
-        await notificationManager.rescheduleAll(preferences: appSettings.notificationPreferences, children: children)
+        await notificationManager.rescheduleAll(preferences: appSettings.notificationPreferences,
+                                                children: children,
+                                                context: modelContext)
+    }
+
+    // MARK: - Ekransız gün isteği (bildirim eylemi vb.)
+
+    private func handleMarkRequest(_ request: AppRouter.ScreenFreeMarkRequest) {
+        router.screenFreeMarkRequest = nil
+        var ids = request.childIds
+        if ids.isEmpty, let fallback = router.selectedChildId ?? children.first?.id {
+            ids = [fallback]
+        }
+        var marked: [UUID] = []
+        var skippedNames: [String] = []
+        for id in ids {
+            guard let child = children.first(where: { $0.id == id }) else { continue }
+            guard ScreenFreeDayService.canMark(childId: id, day: Date(), childAgeMonths: child.ageInMonths, in: modelContext) else {
+                skippedNames.append(child.name)
+                continue
+            }
+            do {
+                try ScreenFreeDayService.mark(childId: id, day: Date(), in: modelContext)
+                marked.append(id)
+            } catch {
+                skippedNames.append(child.name)
+            }
+        }
+        lastMarkedChildIds = marked
+        if !marked.isEmpty {
+            let message = marked.count == 1
+                ? "Bugün ekransız gün olarak işaretlendi 🌱"
+                : "Bugün \(marked.count) çocuk için ekransız gün olarak işaretlendi 🌱"
+            toast = UndoToastData(message: message)
+            Task { await notificationManager.dataDidChange(in: modelContext) }
+        } else if !skippedNames.isEmpty {
+            toast = UndoToastData(message: "Bugün ekran kaydı olduğu için ekransız gün olarak işaretlenmedi.",
+                                  undoTitle: nil)
+        }
+    }
+
+    private func undoLastMark() {
+        for id in lastMarkedChildIds {
+            try? ScreenFreeDayService.unmark(childId: id, day: Date(), in: modelContext)
+        }
+        lastMarkedChildIds = []
+        Task { await notificationManager.dataDidChange(in: modelContext) }
     }
 
     /// Başka bir pencere açıkken (ör. kayıt ekleme) ipucu açılmaz; bir sonraki fırsata kalır.
-    private func showNextTipIfPossible() {
-        guard launchTip == nil, !isAnotherScreenPresented else { return }
-        launchTip = LaunchTipService.shared.nextTip()
-    }
-
     private var isAnotherScreenPresented: Bool {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         for scene in scenes {
